@@ -363,6 +363,13 @@ class Pipeline:
                 log.warning("telegram delivery failed for %s: %s", ", ".join(r["canonical_id"] for r in batch), error)
         if notifier is None and selected and not settings.dry_run:
             log.warning("Telegram is not configured: %d alerts left pending", len(selected))
+        if writes_allowed and settings.auto_send:
+            try:  # never the reason a run fails: what it did is in the state's book and the counts
+                from ..documents import autosend
+                counts.update(autosend.run(manager, state, self.prefs or {}, settings, notifier, self.now, self.descriptions))
+            except Exception as exc:
+                log.warning("auto-send failed: %s", type(exc).__name__)
+                counts["autosend_error"] = 1
         counts["weekly_summary_sent"] = int(self._weekly_summary(manager, state, notifier))
         counts["follow_ups_sent"] = self._follow_ups(manager, state, notifier)
         counts["deadline_reminders_sent"] = self._deadline_reminders(manager, state, notifier)

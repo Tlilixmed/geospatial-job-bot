@@ -797,7 +797,8 @@ async function handleMessage(env, update, text) {
 // callback_data is "<action>|<0-3 job codes>", never a title or an id: the job is always looked up again here.
 //   m open the row · a applied · h hide (every posting of the entry) · u unhide · r undo applied · w why · x close
 //   l v f why it was hidden: location · level · wrong field (a second row under a hidden entry; at most 17 bytes of data)
-const CALLBACK_RE = /^([mahurwxlvf])\|((?:[0-9a-f]{5}){0,3})$/;
+//   s y   stop an automatic application announced by the scraper · let it go after all (prefs.autosend_stop)
+const CALLBACK_RE = /^([mahurwxlvfsy])\|((?:[0-9a-f]{5}){0,3})$/;
 const TAP_COMMANDS = { a: "applied", h: "hide", u: "unhide", r: "unapply" };
 const TAP_REASONS = { l: "location", v: "level", f: "field" };
 const REASON_BUTTONS = { location: "📍 Location", level: "🎓 Level", field: "🧭 Wrong field" };
@@ -911,6 +912,24 @@ async function handleCallback(env, update, cq) {
       return;
     }
     if (!codes.length) return await answer("Unknown button");
+    if (action === "s" || action === "y") {  // the auto-sender's veto: only the preferences, no index
+      if (!env.INBOX) return await answer(`Stopping needs the Worker's INBOX binding: send /stopsend ${codes[0]}`, true);
+      const stop = action === "s";
+      const change = async (fresh) => {
+        if (!fresh.autosend_stop || typeof fresh.autosend_stop !== "object") fresh.autosend_stop = {};
+        if (stop === Object.hasOwn(fresh.autosend_stop, codes[0])) return true;  // a second tap: already so
+        if (stop) fresh.autosend_stop[codes[0]] = new Date().toISOString(); else delete fresh.autosend_stop[codes[0]];
+        return savePrefs(env, fresh);
+      };
+      if (!(await change(await loadPrefs(env))) && !(await change(await loadPrefs(env)))) {
+        return await answer("⚠️ Your preferences were being changed at the same moment. Nothing was lost; tap again.", true);
+      }
+      await answer(stop ? "✋ Stopped: this application will not be sent." : "▶️ It goes out at the time shown.");
+      if (keyboard.length) await setKeyboard(env, message, [[stop ? { text: "▶️ Send it after all", callback_data: `y|${codes[0]}` }
+        : { text: "✋ Stop sending", callback_data: `s|${codes[0]}` }]]);
+      ok = true;
+      return;
+    }
     const grid = gridButton(keyboard, codes[0]);
     if (action === "m") {
       if (!grid) return await answer(`This message is too old for its buttons. /why ${codes[0]} still works.`);

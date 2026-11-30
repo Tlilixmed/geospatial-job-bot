@@ -42,6 +42,8 @@ def print_pdf(html_path: Path, pdf_path: Path, chrome: str | None = None, timeou
     with tempfile.TemporaryDirectory() as profile:  # a throwaway profile: never the owner's browser profile
         cmd = [chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", f"--user-data-dir={profile}",
                f"--print-to-pdf={pdf_path.resolve()}", html_path.resolve().as_uri()]
+        if os.environ.get("CI"):  # a CI runner's Chrome may lack the namespaces its sandbox needs; the page is our own
+            cmd.insert(1, "--no-sandbox")
         try:
             subprocess.run(cmd, check=True, capture_output=True, timeout=timeout)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:

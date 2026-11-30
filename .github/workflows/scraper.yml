@@ -69,6 +69,12 @@ jobs:
           pip install -r requirements.txt
           pip install -r requirements-optional.txt || echo "::warning::python-jobspy failed to install; JobSpy backend will be skipped"
 
+      - name: Fonts and PDF tools for the automatic applications
+        if: ${{ vars.AUTO_SEND == 'true' }}
+        # Carlito and Liberation Sans have the metrics of Calibri and Arial, which the CV and letter are set in: the
+        # layout stays the same, and pdftotext reads the PDFs back for the checks
+        run: sudo apt-get install -y -qq fonts-crosextra-carlito fonts-liberation poppler-utils > /dev/null
+
       - name: Run bot
         env:
           R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
@@ -123,6 +129,14 @@ jobs:
           MAX_ALERTS_PER_RUN: ${{ vars.MAX_ALERTS_PER_RUN }}
           PROSPECTS_PER_RUN: ${{ vars.PROSPECTS_PER_RUN }}
           DISABLED_BACKENDS: ${{ vars.DISABLED_BACKENDS }}
+          # true: High matches whose posting gives an address are applied to by e-mail, 3 h after a Telegram announcement
+          # with a Stop button (geojobbot/documents/autosend.py). Needs the masters in the bucket (documents upload)
+          AUTO_SEND: ${{ vars.AUTO_SEND }}
+          AUTO_SEND_DELAY_HOURS: ${{ vars.AUTO_SEND_DELAY_HOURS }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_NAME: ${{ secrets.SMTP_NAME }}
           # false stops the bot asking, before an alert, whether the posting is still open
           LIVENESS_CHECK: ${{ vars.LIVENESS_CHECK }}
           # set to true for ONE run when a state that lost more than half of its jobs is intended (after a long stop)

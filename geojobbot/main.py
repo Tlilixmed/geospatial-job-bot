@@ -205,6 +205,27 @@ def cmd_documents(settings, args) -> int:
 
     from .documents import engine
     root = applications_dir(args)
+    if args.action == "upload":  # the masters into the private bucket, for the automatic applications of the cloud runs
+        from .documents import autosend
+        creds = root / ".r2.env"  # the bucket's keys on this PC, beside the documents (never in the repository)
+        if not settings.r2_configured and creds.is_file():
+            values = dict(line.strip().split("=", 1) for line in creds.read_text(encoding="utf-8").splitlines()
+                          if "=" in line and not line.strip().startswith("#"))
+            settings.r2_endpoint_url = values.get("R2_ENDPOINT_URL", "").strip() or None
+            settings.r2_access_key_id = values.get("R2_ACCESS_KEY_ID", "").strip() or None
+            settings.r2_secret_access_key = values.get("R2_SECRET_ACCESS_KEY", "").strip() or None
+            settings.r2_bucket_name = values.get("R2_BUCKET_NAME", "").strip() or None
+        if not settings.r2_configured:
+            print(f"no bucket credentials: fill in {creds} (R2_ENDPOINT_URL, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME)")
+            return 1
+        try:
+            manager = StateManager(build_store(settings), settings.state_prefix)
+            names = autosend.upload_masters(manager, root)
+        except (engine.MasterError, ConfigError, OSError) as exc:
+            print(exc)
+            return 1
+        print(f"uploaded to the bucket ({manager.key(autosend.MASTER_PREFIX)}): {', '.join(names)}")
+        return 0
     if args.action == "check":
         try:
             manifest = engine.load_manifest(root)
@@ -456,7 +477,7 @@ def main(argv=None) -> int:
     p.add_argument("--verbose", action="store_true", help="list every posting with its score")
     p.add_argument("--real", action="store_true", help="measure on the jobs you applied to and hid (needs the bucket)")
     p = sub.add_parser("documents")
-    p.add_argument("action", choices=["init", "check"])
+    p.add_argument("action", choices=["init", "check", "upload"])
     p.add_argument("--dir", help="applications folder (default: APPLICATIONS_DIR, or ../applications beside the repository)")
     for name in ("cv-en-html", "cv-fr-html", "css", "cv-en-pdf", "cv-fr-pdf", "letter-fr-html", "letter-fr-pdf",
                  "letter-en-html", "letter-en-pdf", "email-fr", "email-en"):

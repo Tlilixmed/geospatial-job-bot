@@ -92,6 +92,10 @@ class Settings:
     max_alerts_per_run: int = 20  # the rest follow next run, best first: a digest should be readable
     max_notify_attempts: int = 5
     alert_on_changes: bool = False
+    # applications that send themselves (geojobbot/documents/autosend.py): High matches whose posting gives an address
+    auto_send: bool = False
+    auto_send_delay_hours: float = 3.0   # announced in Telegram with a Stop button, sent by the first run after this
+    auto_send_employer_days: int = 60    # one application per employer in this many days
     liveness_check: bool = True  # ask a posting's own page whether the job is still up, just before alerting on it
     liveness_budget_s: int = 60  # for the whole check: alerts it has not reached by then go out unchecked
     liveness_timeout_s: float = 8.0  # per posting, one request and no retry
@@ -287,6 +291,9 @@ def load_settings() -> Settings:
     s.telegram_chat_id = env_str("TELEGRAM_CHAT_ID")
     s.telegram_delay_s = max(1.2, env_float("TELEGRAM_DELAY_SECONDS", s.telegram_delay_s))
     s.telegram_buttons = env_bool("TELEGRAM_WEBHOOK", s.telegram_buttons)
+    s.auto_send = env_bool("AUTO_SEND", s.auto_send)
+    s.auto_send_delay_hours = max(0.0, env_float("AUTO_SEND_DELAY_HOURS", s.auto_send_delay_hours))
+    s.auto_send_employer_days = max(0, env_int("AUTO_SEND_EMPLOYER_DAYS", s.auto_send_employer_days))
     s.alert_format = (env_str("ALERT_FORMAT", s.alert_format) or s.alert_format).lower()
     if s.alert_format not in ("digest", "individual"):
         raise ValueError(f"ALERT_FORMAT must be 'digest' or 'individual', got {s.alert_format!r}")

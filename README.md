@@ -247,6 +247,7 @@ The bot answers messages from the configured chat only; every other chat is igno
 | `/sponsors [n]` | current matches with sponsorship evidence: the posting says so, or the employer is on an official register |
 | `/applied code`, `/applied` | mark as applied (never alerted again) · list applications with their status |
 | `/outcome code interview\|offer\|rejected\|withdrawn\|ghosted` | record what happened to an application (feeds the weekly summary and learning) |
+| `/stopsend code` | stop an application the bot announced it will send (the ✋ button does the same) |
 | `/hide code [location\|level\|field]`, `/unhide code` | dismiss or restore a job; the reason decides what learning takes from it (a location hide counts against the country only, a level hide against nothing) |
 | `/relevant code [off]` | mark a job as a good one without applying: a positive label, half an application's weight |
 | `/mute text`, `/unmute text`, `/muted` | silence a company or title word |
@@ -317,6 +318,17 @@ python -m geojobbot send <generated folder> --to hr@employer.example [--test] [-
   when a document changed after its checks, when any document or the e-mail shows another address than `SMTP_FROM`, or
   when that address already received it (`sent.json`). `--test` marks the subject `[TEST]` and may repeat; `--dry-run`
   shows the e-mail and sends nothing.
+- **Automatic applications (`AUTO_SEND=true`).** Each scraper run takes every **High** match you were already alerted
+  on, still open, whose posting gives **exactly one address** to apply to (most postings use a form: those stay yours), and
+  whose employer received nothing from the bot in 60 days (`AUTO_SEND_EMPLOYER_DAYS`). It prepares the documents as
+  above; a *ready* application is announced in Telegram with its send time and a **✋ Stop sending** button (or
+  `/stopsend code`), and the first run after `AUTO_SEND_DELAY_HOURS` (default 3) sends it, unless you stopped it, hid it,
+  applied to it, `/pause`d (held, not dropped), or the job closed. A sent application is recorded as applied (`/outcome`
+  works on it). An application that needs review is recorded as skipped with its reason, never retried. No daily cap.
+  Setup: `python -m geojobbot documents upload` puts the masters into the bucket (`applications/master/`, private; keys
+  read from `applications/.r2.env`), GitHub secrets `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_NAME`, then the
+  repository variable `AUTO_SEND=true` (the workflow installs Carlito and Liberation fonts, metric twins of Calibri and
+  Arial, and pdftotext for the checks). Paste the Worker first: the ✋ button is answered there.
 - `documents init` refuses masters that do not print the same words as your PDFs, and every run refuses masters changed
   since `init` (run `init` again after editing your CV).
 

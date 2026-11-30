@@ -582,3 +582,148 @@ def test_the_mail_server_refusing_is_reported_without_its_exchange(send_root):
 ])
 def test_the_address_to_apply_to_is_read_from_the_posting_never_guessed(text, address):
     assert SND.recipient_from_posting(text) == address
+
+
+# ------------------------------------------------------------------------------------------------ automatic applications
+from datetime import timedelta  # noqa: E402
+
+from conftest import make_settings  # noqa: E402
+
+from geojobbot.documents import autosend as AS  # noqa: E402
+from geojobbot.storage.base import LocalStore  # noqa: E402
+from geojobbot.storage.state import StateManager  # noqa: E402
+from geojobbot.utils.dates import to_iso  # noqa: E402
+from geojobbot.utils.text import job_code  # noqa: E402
+
+APPLY_TO = " Envoyez votre candidature à rh@bureau.example avant la fin du mois."
+
+
+class FakeNotifier:
+    def __init__(self):
+        self.messages = []
+
+    def send(self, text, reply_markup=None, silent=False):
+        self.messages.append((text, reply_markup))
+        return True, None
+
+
+def high_job(cid, title="Technicien SIG", company="Bureau Exemple", **extra):
+    return {"canonical_id": cid, "title": title, "company": company, "tier": "high", "score": 82, "notified": True,
+            "location_raw": "Tunis, Tunisie", "url": f"https://jobs.example/{cid}", "last_seen": to_iso(NOW),
+            "matched_skills": ["QGIS"], "matched_domains": ["GIS"], **extra}
+
+
+@pytest.fixture
+def cloud(send_root, tmp_path, monkeypatch):
+    """A bucket holding the masters, the mail account in the environment (as GitHub secrets give it), auto-send on."""
+    for key, value in (("SMTP_FROM", "jane@example.org"), ("SMTP_USER", "jane@example.org"), ("SMTP_PASSWORD", "app-password")):
+        monkeypatch.setenv(key, value)
+    manager = StateManager(LocalStore(str(tmp_path / "bucket")), "")
+    AS.upload_masters(manager, send_root)
+    settings = make_settings(auto_send=True, telegram_buttons=True, dry_run=False)
+    settings.muted_terms, settings.alerts_paused = [], False
+    return manager, settings
+
+
+def autosend_run(manager, settings, state, texts, now, prefs=None):
+    from geojobbot.core.prefs import load_prefs
+    notifier = FakeNotifier()
+    counts = AS.run(manager, state, prefs if prefs is not None else load_prefs(manager), settings, notifier, now, texts,
+                    renderer=FakeRenderer(), smtp=FakeSMTP)
+    return counts, notifier
+
+
+def test_an_application_is_announced_then_sent_after_the_veto_window(cloud):
+    manager, settings = cloud
+    state = {"jobs": {"ft:1": high_job("ft:1")}}
+    texts = {"ft:1": FRENCH_POSTING + APPLY_TO}
+    counts, notifier = autosend_run(manager, settings, state, texts, NOW)
+    code = job_code("ft:1")
+    assert counts["autosend_announced"] == 1 and FakeSMTP.sent == []
+    entry = state["autosend"]["ft:1"]
+    assert entry["status"] == "pending" and entry["to"] == "rh@bureau.example" and entry["language"] == "fr"
+    assert entry["send_after"] == to_iso(NOW + timedelta(hours=3))
+    text, buttons = notifier.messages[0]
+    assert "Application ready to send" in text and f"/stopsend {code}" in text
+    assert buttons == {"inline_keyboard": [[{"text": "✋ Stop sending", "callback_data": f"s|{code}"}]]}
+    assert manager.store.list_keys(f"applications/generated/{code}/")  # the documents wait in the bucket
+    counts, _ = autosend_run(manager, settings, state, texts, NOW + timedelta(hours=2))  # still inside the window
+    assert FakeSMTP.sent == [] and state["autosend"]["ft:1"]["status"] == "pending"
+    counts, notifier = autosend_run(manager, settings, state, texts, NOW + timedelta(hours=3, minutes=5))
+    assert counts["autosend_sent"] == 1 and state["autosend"]["ft:1"]["status"] == "sent"
+    msg = FakeSMTP.sent[0]
+    assert msg["To"] == "rh@bureau.example" and msg["Subject"] == "Candidature – Technicien SIG / Jane Doe"
+    assert "Sent" in notifier.messages[0][0]
+    applied = manager.read_json("state/prefs.json")["applied"]["ft:1"]
+    assert applied["auto_sent"] is True and applied["status"] == "applied" and applied["sent_to"] == "rh@bureau.example"
+    autosend_run(manager, settings, state, texts, NOW + timedelta(hours=9))
+    assert len(FakeSMTP.sent) == 1  # never twice
+
+
+def test_a_stop_a_hide_or_a_pause_keeps_the_application_from_going(cloud):
+    manager, settings = cloud
+    state = {"jobs": {"ft:1": high_job("ft:1"), "ft:2": high_job("ft:2", company="Autre Bureau"),
+                      "ft:3": high_job("ft:3", company="Troisième Bureau")}}
+    texts = {cid: FRENCH_POSTING + APPLY_TO.replace("rh@", f"rh{cid[-1]}@") for cid in state["jobs"]}
+    autosend_run(manager, settings, state, texts, NOW)
+    assert {e["status"] for e in state["autosend"].values()} == {"pending"}
+    prefs = {"autosend_stop": {job_code("ft:1"): to_iso(NOW)}, "hidden": ["ft:2"], "applied": {}}
+    later = NOW + timedelta(hours=4)
+    counts, notifier = autosend_run(manager, settings, state, texts, later, prefs)
+    assert state["autosend"]["ft:1"]["status"] == "stopped" and state["autosend"]["ft:2"]["status"] == "cancelled"
+    assert state["autosend"]["ft:3"]["status"] == "sent" and len(FakeSMTP.sent) == 1
+    assert sum("Not sent" in t for t, _ in notifier.messages) == 2
+    state["jobs"]["ft:4"] = high_job("ft:4", company="Quatrième Bureau")
+    texts["ft:4"] = FRENCH_POSTING + APPLY_TO.replace("rh@", "rh4@")
+    autosend_run(manager, settings, state, texts, later)
+    settings.alerts_paused = True
+    counts, notifier = autosend_run(manager, settings, state, texts, later + timedelta(hours=4))
+    assert state["autosend"]["ft:4"]["status"] == "pending" and notifier.messages == []  # held while paused, not dropped
+    settings.alerts_paused = False
+    autosend_run(manager, settings, state, texts, later + timedelta(hours=5))
+    assert state["autosend"]["ft:4"]["status"] == "sent"
+
+
+def test_only_ready_high_matches_with_one_address_and_one_application_per_employer(cloud):
+    manager, settings = cloud
+    state = {"jobs": {
+        "a:1": high_job("a:1"),
+        "a:2": high_job("a:2", title="Cartographe"),                        # same employer as a:1
+        "b:1": high_job("b:1", company="Netz GmbH", title="GIS-Spezialist"),  # German: no German CV
+        "c:1": high_job("c:1", company="Possible Co", tier="possible"),
+        "d:1": high_job("d:1", company="Quiet Co", notified=False),          # never alerted: the owner has not seen it
+        "e:1": high_job("e:1", company="Form Co"),                           # no address: applied through a form
+    }}
+    texts = {"a:1": FRENCH_POSTING + APPLY_TO, "a:2": FRENCH_POSTING + APPLY_TO.replace("rh@", "carto@"),
+             "b:1": GERMAN_POSTING + " Bewerbung an jobs@netz.example", "c:1": FRENCH_POSTING + " rh@possible.example",
+             "d:1": FRENCH_POSTING + " rh@quiet.example", "e:1": FRENCH_POSTING}
+    counts, notifier = autosend_run(manager, settings, state, texts, NOW)
+    book = state["autosend"]
+    assert set(book) == {"a:1", "b:1"} and book["a:1"]["status"] == "pending"
+    assert book["b:1"]["status"] == "skipped" and "never translated" in book["b:1"]["reason"]
+    assert counts["autosend_employer_recent"] == 1 and counts["autosend_no_address"] == 1
+    assert len(notifier.messages) == 1  # only the application that will really go out is announced
+    autosend_run(manager, settings, state, texts, NOW + timedelta(hours=1))
+    assert set(state["autosend"]) == {"a:1", "b:1"}  # a skipped job is not tried again
+
+
+def test_without_masters_in_the_bucket_nothing_happens(send_root, tmp_path, monkeypatch):
+    manager = StateManager(LocalStore(str(tmp_path / "empty")), "")
+    settings = make_settings(auto_send=True, dry_run=False)
+    settings.muted_terms, settings.alerts_paused = [], False
+    counts, notifier = autosend_run(manager, settings, {"jobs": {"ft:1": high_job("ft:1")}},
+                                    {"ft:1": FRENCH_POSTING + APPLY_TO}, NOW, {})
+    assert counts == {"autosend_no_masters": 1} and notifier.messages == []
+    off = make_settings(auto_send=False)
+    assert AS.run(manager, {"jobs": {}}, {}, off, FakeNotifier(), NOW, {}) == {}
+
+
+def test_stopsend_from_a_typed_command():
+    from test_commands import setup  # noqa: E402
+    proc, _, _, _ = setup([], [])
+    code = job_code("ft:1")
+    proc.state["autosend"] = {"ft:1": {"code": code, "status": "pending", "title": "Technicien SIG", "company": "Bureau"}}
+    assert "Stopped" in proc.cmd_stopsend(code)[0] and code in proc.prefs["autosend_stop"]
+    proc.state["autosend"]["ft:1"]["status"] = "sent"
+    assert "already sent" in proc.cmd_stopsend(code)[0]
+    assert "Usage" in proc.cmd_stopsend("zzzzz")[0]

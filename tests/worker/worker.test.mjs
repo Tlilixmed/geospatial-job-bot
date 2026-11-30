@@ -1198,3 +1198,26 @@ test("lists show a learned adjustment beside the other badges", async () => {
   assert.match(text, /Surveyor<\/b> — Leidos[^\n]*\n[^\n]*· 🧠 −4/);
   assert.equal((text.match(/🧠/g) || []).length, 2);  // a job without an adjustment shows nothing
 });
+
+
+test("the ✋ button of an announced application stops it, and ▶️ lets it go after all", async () => {
+  const h = harness({ index: makeIndex([job("gh:acme:1")]), prefs: { applied: {}, hidden: [], other_key: 1 } });
+  const stopRow = [[{ text: "✋ Stop sending", callback_data: "s|abcde" }]];
+  await h.tap("s|abcde", { keyboard: stopRow });
+  assert.ok(h.stored("state/prefs.json").autosend_stop.abcde);
+  assert.equal(h.stored("state/prefs.json").other_key, 1);  // the rest of the preferences survives
+  assert.match(h.of("answerCallbackQuery").at(-1).text, /Stopped/);
+  assert.deepEqual(h.of("editMessageReplyMarkup").at(-1).reply_markup.inline_keyboard,
+    [[{ text: "▶️ Send it after all", callback_data: "y|abcde" }]]);
+  await h.tap("s|abcde", { keyboard: stopRow });  // a second tap changes nothing
+  assert.ok(h.stored("state/prefs.json").autosend_stop.abcde);
+  await h.tap("y|abcde", { keyboard: [[{ text: "▶️ Send it after all", callback_data: "y|abcde" }]] });
+  assert.deepEqual(h.stored("state/prefs.json").autosend_stop, {});
+  assert.equal(h.dispatched.length, 0);  // answered here, never handed to the Python workflow
+});
+
+test("without the bucket the ✋ button says how to stop it by command", async () => {
+  const h = harness({ inbox: false });
+  await h.tap("s|abcde", { keyboard: [[{ text: "✋ Stop sending", callback_data: "s|abcde" }]] });
+  assert.match(h.of("answerCallbackQuery").at(-1).text, /\/stopsend abcde/);
+});

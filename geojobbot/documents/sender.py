@@ -108,7 +108,8 @@ def compose(root: Path, folder: Path, to: str, *, test: bool = False) -> tuple[E
     attachments = []
     for name, header in (("CV", "CV-File"), ("Motivation letter", "Letter-File")):
         doc = docs[name]
-        path = Path(doc.get("generated_file") or "")
+        # by its name, in this folder: the folder may have moved since (the bucket, another runner) with its report
+        path = Path(folder) / Path(doc.get("generated_file") or "missing").name
         if not path.is_file():
             raise SendError(f"the {name} was not generated")
         if doc.get("sha256") and E.sha256(path) != doc["sha256"]:

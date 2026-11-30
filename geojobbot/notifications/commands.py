@@ -64,7 +64,8 @@ HELP = """🗺️ <b>Geospatial job bot — commands</b>
 /locations Canada, Tunisia · /locations reset
 /interns on|off — include internships
 /possible on|off — alert on Possible matches too (default: on)
-/pause · /resume — hold or release alerts
+/pause · /resume — hold or release alerts (and automatic applications)
+/stopsend code — stop an application the bot announced it will send
 
 <b>Run</b>
 /status — last run and current settings
@@ -340,8 +341,20 @@ class CommandProcessor:
             "/signals": self.cmd_signals, "/sources": self.cmd_sources, "/yield": self.cmd_sources,
             "/visa": self.cmd_visa, "/watch": self.cmd_watch, "/unwatch": self.cmd_unwatch,
             "/prospects": self.cmd_prospects, "/prep": self.cmd_prep, "/approach": self.cmd_approach,
-            "/ask": self.cmd_ask, "/relevant": self.cmd_relevant,
+            "/ask": self.cmd_ask, "/relevant": self.cmd_relevant, "/stopsend": self.cmd_stopsend,
         }
+
+    def cmd_stopsend(self, arg: str) -> list[str]:
+        """/stopsend code: the automatic application announced for this job is not sent (✋ in the announcement)."""
+        code = arg.strip().lower().split(" ")[0]
+        entry = next((e for e in (self.state.get("autosend") or {}).values() if e.get("code") == code), None)
+        if not code or entry is None:
+            return ["Usage: /stopsend code — the code in the \"Application ready to send\" message."]
+        if entry.get("status") != "pending":
+            return [f"That application is already {_esc(entry.get('status'))}" + (f" ({_esc(entry.get('reason'))})" if entry.get("reason") else "") + "."]
+        self.prefs.setdefault("autosend_stop", {})[code] = to_iso(self.now)
+        self._touch()
+        return [f"✋ Stopped: {_esc(entry.get('title'))} — {_esc(entry.get('company') or '?')} will not be sent."]
 
     # ------------------------------------------------------------------ find
     def cmd_help(self, arg: str) -> list[str]:
