@@ -29,6 +29,7 @@ def default_prefs() -> dict:
         "my_skills": None,           # None = MY_SKILLS / the built-in list from the CV
         "watch": [],                 # employers to follow closely: [{"name", "url", "at"}]
         "autosend_stop": {},         # job code -> when the owner stopped its automatic application (✋ or /stopsend)
+        "autosend_requests": {},     # canonical id -> {"code", "to": [addresses], "at"}: /sendto, sent by the next run
     }
 
 
@@ -44,7 +45,7 @@ def load_prefs(manager) -> Prefs:
     if isinstance(stored, dict):  # keys this version does not know (the Worker or a newer version wrote them) are kept
         prefs.update({k: v for k, v in stored.items() if v is not None or k not in prefs})
     for key, kind in (("muted", list), ("hidden", list), ("watch", list), ("applied", dict), ("hidden_info", dict),
-                      ("relevant", dict), ("autosend_stop", dict)):
+                      ("relevant", dict), ("autosend_stop", dict), ("autosend_requests", dict)):
         if not isinstance(prefs.get(key), kind):
             prefs[key] = kind()
     return prefs

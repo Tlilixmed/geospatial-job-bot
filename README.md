@@ -248,6 +248,7 @@ The bot answers messages from the configured chat only; every other chat is igno
 | `/applied code`, `/applied` | mark as applied (never alerted again) · list applications with their status |
 | `/outcome code interview\|offer\|rejected\|withdrawn\|ghosted` | record what happened to an application (feeds the weekly summary and learning) |
 | `/stopsend code` | stop an application the bot announced it will send (the ✋ button does the same) |
+| `/sendto code address [address…]` | apply by e-mail to addresses you give (one job per line for several, or "send code to hr@firm.com"): the bot starts a run, which prepares and sends at once, no veto window; never twice to one address |
 | `/hide code [location\|level\|field]`, `/unhide code` | dismiss or restore a job; the reason decides what learning takes from it (a location hide counts against the country only, a level hide against nothing) |
 | `/relevant code [off]` | mark a job as a good one without applying: a positive label, half an application's weight |
 | `/mute text`, `/unmute text`, `/muted` | silence a company or title word |
@@ -325,6 +326,8 @@ python -m geojobbot send <generated folder> --to hr@employer.example [--test] [-
   `/stopsend code`), and the first run after `AUTO_SEND_DELAY_HOURS` (default 3) sends it, unless you stopped it, hid it,
   applied to it, `/pause`d (held, not dropped), or the job closed. A sent application is recorded as applied (`/outcome`
   works on it). An application that needs review is recorded as skipped with its reason, never retried. No daily cap.
+  When a posting gives no address, `/sendto code hr@firm.com` gives one: the same documents and checks, sent by the
+  run the command starts, to every address on the line in one e-mail.
   Setup: `python -m geojobbot documents upload` puts the masters into the bucket (`applications/master/`, private; keys
   read from `applications/.r2.env`), GitHub secrets `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_NAME`, then the
   repository variable `AUTO_SEND=true` (the workflow installs Carlito and Liberation fonts, metric twins of Calibri and

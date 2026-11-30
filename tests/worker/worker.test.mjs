@@ -1221,3 +1221,10 @@ test("without the bucket the ✋ button says how to stop it by command", async (
   await h.tap("s|abcde", { keyboard: [[{ text: "✋ Stop sending", callback_data: "s|abcde" }]] });
   assert.match(h.of("answerCallbackQuery").at(-1).text, /\/stopsend abcde/);
 });
+
+test("a message with an e-mail address goes to the Python rules, never to the AI", async () => {
+  const h = harness({ index: makeIndex([job("gh:acme:1")]), ai: "/why 419b7" });
+  await h.say("send 419b7 to hr@acme.example");
+  assert.equal(h.dispatched.length, 1);  // handed over, with no AI hint
+  assert.ok(!h.sent.some((m) => /Score/.test(m.text)));  // not answered as /why
+});

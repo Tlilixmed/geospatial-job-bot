@@ -522,7 +522,7 @@ def test_an_application_is_never_sent_twice_to_the_same_address_but_a_test_may_r
         SND.send(send_root, folder, "me@test.example", NOW, test=True, smtp=FakeSMTP)
     assert [m["Subject"].startswith("[TEST] ") for m in FakeSMTP.sent] == [True, True]
     SND.send(send_root, folder, "rh@bureau.example", NOW, smtp=FakeSMTP)
-    with pytest.raises(SND.SendError, match="already sent to RH@bureau.example"):
+    with pytest.raises(SND.SendError, match="already sent to rh@bureau.example"):
         SND.send(send_root, folder, "RH@bureau.example", NOW, smtp=FakeSMTP)
 
 
@@ -727,3 +727,74 @@ def test_stopsend_from_a_typed_command():
     proc.state["autosend"]["ft:1"]["status"] = "sent"
     assert "already sent" in proc.cmd_stopsend(code)[0]
     assert "Usage" in proc.cmd_stopsend("zzzzz")[0]
+
+
+# ------------------------------------------------------------------------------------------------ /sendto: the owner gives the address
+JOBS = {"ft:1": high_job("ft:1"), "ft:2": high_job("ft:2", title="Cartographe", company="Autre Bureau")}
+
+
+def by_code(code):
+    return next((rec for cid, rec in JOBS.items() if job_code(cid) == code), None)
+
+
+def test_sendto_reads_one_job_per_line_and_never_guesses():
+    c1, c2 = job_code("ft:1"), job_code("ft:2")
+    text = (f"{c1} hr@bureau.example\nsend {c2} to jobs@autre.example and Recruiter@autre.example.\n"
+            f"hr@nobody.example\n{c1} {c2} both@x.example\nzzzzz hr@x.example\n{c1}")
+    requests, problems = AS.parse_sendto(text, by_code)
+    assert [(r["cid"], r["to"]) for r in requests] == [("ft:1", ["hr@bureau.example"]),
+                                                      ("ft:2", ["jobs@autre.example", "recruiter@autre.example"])]
+    assert len(problems) == 4  # an address with no job, two jobs on a line, an unknown code, a code with no address
+    assert AS.parse_sendto(f"{c1} " + " ".join(f"a{i}@x.example" for i in range(6)), by_code)[1]  # at most 5
+
+
+def test_a_requested_application_goes_out_in_the_next_run_without_the_veto(cloud):
+    manager, settings = cloud
+    state = {"jobs": {"ft:1": high_job("ft:1", notified=False)}}  # no address in the posting, never alerted: the owner asks
+    texts = {"ft:1": FRENCH_POSTING}
+    prefs = {"autosend_requests": {"ft:1": {"code": job_code("ft:1"), "to": ["hr@bureau.example", "boss@bureau.example"],
+                                            "at": to_iso(NOW)}}}
+    counts, notifier = autosend_run(manager, settings, state, texts, NOW, prefs)
+    assert counts["autosend_sent"] == 1 and len(FakeSMTP.sent) == 1
+    assert FakeSMTP.sent[0]["To"] == "hr@bureau.example, boss@bureau.example"  # one e-mail to every address given
+    entry = state["autosend"]["ft:1"]
+    assert entry["status"] == "sent" and entry["requested"] and entry["request_at"] == to_iso(NOW)
+    assert "Sent" in notifier.messages[0][0]
+    autosend_run(manager, settings, state, texts, NOW + timedelta(hours=1), prefs)
+    assert len(FakeSMTP.sent) == 1  # the same request is handled once
+
+
+def test_a_request_that_needs_review_is_reported_not_sent_and_a_pause_holds_it(cloud):
+    manager, settings = cloud
+    state = {"jobs": {"b:1": high_job("b:1", company="Netz GmbH", title="GIS-Spezialist")}}
+    req = {"autosend_requests": {"b:1": {"code": job_code("b:1"), "to": ["hr@netz.example"], "at": to_iso(NOW)}}}
+    settings.alerts_paused = True
+    autosend_run(manager, settings, state, {"b:1": GERMAN_POSTING}, NOW, req)
+    assert "autosend" not in state or "b:1" not in state["autosend"]  # held while paused
+    settings.alerts_paused = False
+    counts, notifier = autosend_run(manager, settings, state, {"b:1": GERMAN_POSTING}, NOW, req)
+    assert state["autosend"]["b:1"]["status"] == "skipped" and FakeSMTP.sent == []
+    assert "It needs you" in notifier.messages[0][0] and "never translated" in notifier.messages[0][0]
+
+
+def test_the_sendto_command_queues_and_says_so():
+    from test_commands import setup  # noqa: E402
+    proc, _, _, _ = setup([], [])
+    proc.state["jobs"].update(JOBS)
+    proc.settings.auto_send = True
+    c1 = job_code("ft:1")
+    reply = proc.cmd_sendto(f"{c1} hr@bureau.example")[0]
+    assert "Queued to send" in reply and "hr@bureau.example" in reply
+    assert proc.prefs["autosend_requests"]["ft:1"]["to"] == ["hr@bureau.example"]
+    proc.state["autosend"] = {"ft:1": {"status": "sent", "to": "hr@bureau.example"}}
+    assert "not again" in proc.cmd_sendto(f"{c1} hr@bureau.example")[0]
+    assert "Usage" in proc.cmd_sendto("hello")[0]
+    proc.settings.auto_send = False
+    assert "AUTO_SEND is off" in proc.cmd_sendto(f"{job_code('ft:2')} a@b.example")[0]
+
+
+def test_a_plain_message_with_a_code_and_an_address_is_a_sendto():
+    from geojobbot.notifications.intents import interpret
+    c1 = job_code("ft:1")
+    assert interpret(f"send {c1} to hr@bureau.example", lambda t: t == c1) == ("sendto", f"send {c1} to hr@bureau.example")
+    assert interpret("write to hr@bureau.example", lambda t: False)[0] != "sendto"  # no job: not a request

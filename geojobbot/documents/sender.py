@@ -84,8 +84,11 @@ def compose(root: Path, folder: Path, to: str, *, test: bool = False) -> tuple[E
     sender = (settings.get("SMTP_FROM") or "").lower()
     if not ADDRESS_RE.fullmatch(sender):
         raise SendError(f"no sender address: set SMTP_FROM in {Path(root) / SETTINGS_FILE}")
-    if not ADDRESS_RE.fullmatch((to or "").strip()):
-        raise SendError(f"not an e-mail address: {to!r}")
+    recipients = [a.strip() for a in re.split(r"[,;\s]+", to or "") if a.strip()]
+    bad = [a for a in recipients if not ADDRESS_RE.fullmatch(a)]
+    if not recipients or bad:
+        raise SendError(f"not an e-mail address: {', '.join(bad) or repr(to)}")
+    to = ", ".join(recipients)
     report_path = Path(folder) / "changes_report.json"
     if not report_path.is_file():
         raise SendError(f"no prepared application in {folder}")
@@ -123,21 +126,23 @@ def compose(root: Path, folder: Path, to: str, *, test: bool = False) -> tuple[E
     if shown - {sender}:
         raise SendError(f"the documents give {', '.join(sorted(shown - {sender}))}, not the sender address {sender}")
     if not test:
+        wanted = {a.lower() for a in recipients}
         for entry in sent_log(folder):
-            if not entry.get("test") and entry["to"].lower() == to.strip().lower():
-                raise SendError(f"already sent to {to} on {entry['at']}")
+            done = {a.strip().lower() for a in str(entry.get("to") or "").split(",")}
+            if not entry.get("test") and wanted & done:
+                raise SendError(f"already sent to {', '.join(sorted(wanted & done))} on {entry['at']}")
     position = clean_position(report["job"]["title"])
     subject = headers["Subject"].format(position=position)
     msg = EmailMessage()
     msg["Subject"] = ("[TEST] " if test else "") + subject
     msg["From"] = formataddr((settings.get("SMTP_NAME") or "", sender))
-    msg["To"] = to.strip()
+    msg["To"] = to
     msg["Reply-To"] = sender
     msg["Message-ID"] = make_msgid(domain=sender.split("@")[1])
     msg.set_content(body.format(position=position))
     for filename, data in attachments:
         msg.add_attachment(data, maintype="application", subtype="pdf", filename=filename)
-    return msg, {"to": to.strip(), "from": sender, "subject": msg["Subject"], "language": lang,
+    return msg, {"to": to, "from": sender, "subject": msg["Subject"], "language": lang,
                  "attachments": [f for f, _ in attachments], "test": test, "message_id": msg["Message-ID"]}
 
 

@@ -66,6 +66,7 @@ HELP = """🗺️ <b>Geospatial job bot — commands</b>
 /possible on|off — alert on Possible matches too (default: on)
 /pause · /resume — hold or release alerts (and automatic applications)
 /stopsend code — stop an application the bot announced it will send
+/sendto code address [address…] — apply to that job by e-mail now; one job per line for several
 
 <b>Run</b>
 /status — last run and current settings
@@ -342,7 +343,41 @@ class CommandProcessor:
             "/visa": self.cmd_visa, "/watch": self.cmd_watch, "/unwatch": self.cmd_unwatch,
             "/prospects": self.cmd_prospects, "/prep": self.cmd_prep, "/approach": self.cmd_approach,
             "/ask": self.cmd_ask, "/relevant": self.cmd_relevant, "/stopsend": self.cmd_stopsend,
+            "/sendto": self.cmd_sendto,
         }
+
+    def cmd_sendto(self, arg: str) -> list[str]:
+        """/sendto code address [address…], one job per line: the owner gives the address(es), and the next scraper run
+        prepares the documents and sends them at once (geojobbot/documents/autosend.py). Starts that run."""
+        from ..documents.autosend import parse_sendto
+        requests, problems = parse_sendto(arg, self._by_code)
+        if not requests:
+            return ["Usage: /sendto code address — one job per line, e.g.\n<code>/sendto a3f9c hr@firm.com</code>\n"
+                    "<code>b71e2 jobs@other.com recruiter@other.com</code>"
+                    + ("\n\n" + "\n".join(_esc(p) for p in problems) if problems else "")]
+        book = self.state.get("autosend") or {}
+        lines = []
+        for req in requests:
+            done = book.get(req["cid"]) or {}
+            again = {a for a in req["to"] if done.get("status") == "sent" and a in str(done.get("to") or "").lower()}
+            if again:
+                lines.append(f"• {_esc(req['title'])} — already sent to {_esc(', '.join(sorted(again)))}: not again")
+                continue
+            self.prefs.setdefault("autosend_requests", {})[req["cid"]] = {"code": req["code"], "to": req["to"], "at": to_iso(self.now)}
+            lines.append(f"• {_esc(req['title'])} — {_esc(req['company'] or '?')} → {_esc(', '.join(req['to']))}")
+        self._touch()
+        head = "📨 <b>Queued to send</b> (CV and letter in the posting's language; one e-mail per job):"
+        tail = []
+        if problems:
+            tail.append("Not understood:\n" + "\n".join(_esc(p) for p in problems))
+        if self.prefs.get("paused"):
+            tail.append("⏸ Sending is paused: these go after /resume.")
+        elif not self.settings.auto_send:
+            tail.append("⚠️ AUTO_SEND is off, so nothing is sent until it is switched on.")
+        else:
+            started = self.cmd_run("")[0] if not self.in_scraper_run else "▶️ This run sends them at its end."
+            tail.append(started.replace("Matches arrive in a few minutes.", "They go out at the end of that run (about 45 minutes)."))
+        return ["\n".join([head, *lines] + ([""] + tail if tail else []))]
 
     def cmd_stopsend(self, arg: str) -> list[str]:
         """/stopsend code: the automatic application announced for this job is not sent (✋ in the announcement)."""

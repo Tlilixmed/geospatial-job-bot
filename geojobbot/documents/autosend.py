@@ -16,6 +16,7 @@ geojobbot/documents (masters, tailoring proofs, PDF checks, one address everywhe
 from __future__ import annotations
 
 import logging
+import re
 import tempfile
 from collections import Counter
 from datetime import timedelta
@@ -82,6 +83,36 @@ def _download_folder(manager, root: Path, code: str) -> Path:
         if data is not None:
             (folder / key[len(prefix):]).write_bytes(data)
     return folder
+
+
+MAX_REQUEST_ADDRESSES = 5
+CODE_RE = re.compile(r"(?<![0-9a-z])[0-9a-f]{5}(?![0-9a-z])")
+
+
+def parse_sendto(text: str, by_code) -> tuple[list[dict], list[str]]:
+    """The owner's "/sendto": one job per line, its code and the address(es) to apply to ("abc12 hr@firm.com", "send
+    abc12 to hr@firm.com and jobs@firm.com"). `by_code(code)` gives the stored job or None. Returns (requests, problems):
+    a line that names no known job, no address, or two jobs is a problem, never a guess."""
+    requests, problems = [], []
+    for line in [l.strip() for l in re.split(r"[\n;]+", text or "") if l.strip()]:
+        addresses = list(dict.fromkeys(a.rstrip(".").lower() for a in SND.ADDRESS_RE.findall(line)))
+        rest = SND.ADDRESS_RE.sub(" ", line.lower())
+        codes = list(dict.fromkeys(c for c in CODE_RE.findall(rest) if by_code(c) is not None))
+        if not addresses and not codes:
+            continue
+        if len(codes) != 1:
+            problems.append(f"“{line[:60]}”: " + ("no job code I know" if not codes else "two job codes on one line"))
+            continue
+        if not addresses:
+            problems.append(f"“{line[:60]}”: no e-mail address")
+            continue
+        if len(addresses) > MAX_REQUEST_ADDRESSES:
+            problems.append(f"“{line[:60]}”: at most {MAX_REQUEST_ADDRESSES} addresses for one job")
+            continue
+        rec = by_code(codes[0])
+        requests.append({"cid": rec["canonical_id"], "code": codes[0], "to": addresses, "title": rec.get("title"),
+                         "company": rec.get("company")})
+    return requests, problems
 
 
 def stop_requested(prefs: dict, code: str) -> bool:
@@ -190,7 +221,14 @@ def run(manager, state: dict, prefs: dict, settings, notifier, now, descriptions
                  f"Recorded as applied: /outcome {entry['code']} when you hear back.")
             _record_applied(manager, cid, rec, entry, now)
 
-        # 2. new applications
+        # 2. the owner's own requests (/sendto): sent in this run, no veto window
+        if not settings.alerts_paused:
+            for cid, req in (prefs.get("autosend_requests") or {}).items():
+                if (book.get(cid) or {}).get("request_at") == req.get("at"):
+                    continue  # handled already
+                _send_requested(manager, root, state, book, cid, req, descriptions, settings, now, renderer, smtp, counts, tell)
+
+        # 3. new applications
         if settings.alerts_paused:
             return counts
         chosen, found = candidates(state, prefs, settings, now, descriptions)
@@ -219,6 +257,53 @@ def run(manager, state: dict, prefs: dict, settings, notifier, now, descriptions
             counts["autosend_announced"] += 1
             tell(*_announce(rec, book[cid], settings))
     return counts
+
+
+def _send_requested(manager, root, state, book, cid, req, descriptions, settings, now, renderer, smtp, counts, tell) -> None:
+    """One /sendto request: prepare, check and send at once to the addresses the owner gave. Recorded in the book with
+    the request's time, so it is handled once whatever happens."""
+    rec = state["jobs"].get(cid)
+    to = ", ".join(req.get("to") or [])
+    entry = {"code": req.get("code") or job_code(cid), "to": to, "title": (rec or req).get("title"),
+             "company": (rec or req).get("company"), "at": to_iso(now), "request_at": req.get("at"), "requested": True}
+    if rec is None:
+        book[cid] = {**entry, "status": FAILED, "reason": "the job is no longer stored"}
+        counts["autosend_failed"] += 1
+        tell(f"⚠️ Not sent: {entry['title'] or entry['code']} — the job is no longer stored.")
+        return
+    job = E.Job(title=rec.get("title") or "", company=rec.get("company") or "", location=rec.get("location_raw") or "",
+                url=rec.get("url") or "", description=(descriptions.get(cid) if descriptions is not None else "") or "",
+                code=entry["code"])
+    try:
+        report = E.prepare(root, job, now, renderer)
+    except (E.MasterError, OSError) as exc:
+        book[cid] = {**entry, "status": FAILED, "reason": f"documents not prepared ({type(exc).__name__})"}
+        counts["autosend_failed"] += 1
+        tell(f"⚠️ Not sent: {job.title} — {job.company or '?'}: the documents could not be prepared.")
+        return
+    entry["language"] = next((d.get("language") for d in report["documents"] if d.get("language")), None)
+    if report["status"] != "ready":
+        reasons = [f"{d['document']}: {d['reason']}" for d in report["documents"] if d["decision"] == E.REVIEW]
+        reasons += [f"the posting asks for {r['item']}" for r in report["posting_asks_for"]]
+        book[cid] = {**entry, "status": SKIPPED, "reason": "; ".join(reasons)[:400]}
+        counts["autosend_skipped"] += 1
+        tell(f"✋ Not sent: {job.title} — {job.company or '?'}. It needs you: {book[cid]['reason']}")
+        return
+    folder = Path(report["folder"])
+    _upload_folder(manager, folder, entry["code"])
+    try:
+        sent = SND.send(root, folder, to, now, **({"smtp": smtp} if smtp else {}))
+    except (SND.SendError, E.MasterError, OSError) as exc:
+        book[cid] = {**entry, "status": FAILED, "reason": str(exc)[:300]}
+        counts["autosend_failed"] += 1
+        tell(f"⚠️ Not sent: {job.title} — {job.company or '?'}: {book[cid]['reason']}")
+        return
+    manager.store.put_bytes(manager.key(f"{GENERATED_PREFIX}{entry['code']}/sent.json"), (folder / "sent.json").read_bytes())
+    book[cid] = {**entry, "status": SENT, "subject": sent["subject"], "message_id": sent["message_id"]}
+    counts["autosend_sent"] += 1
+    tell(f"📨 <b>Sent</b> to {to}: {sent['subject']}\nAttached: {', '.join(sent['attachments'])}. "
+         f"Recorded as applied: /outcome {entry['code']} when you hear back.")
+    _record_applied(manager, cid, rec, entry, now)
 
 
 def _record_applied(manager, cid: str, rec: dict, entry: dict, now) -> None:

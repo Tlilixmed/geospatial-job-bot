@@ -66,6 +66,7 @@ jobs:
           MY_SKILLS: ${{ vars.MY_SKILLS }}
           MY_EXPERIENCE_YEARS: ${{ vars.MY_EXPERIENCE_YEARS }}
           HOME_COUNTRIES: ${{ vars.HOME_COUNTRIES }}
+          AUTO_SEND: ${{ vars.AUTO_SEND }}  # /sendto says whether the run it starts will send
           # passed through the environment, never interpolated into the shell
           COMMAND_INBOX: ${{ inputs.inbox }}
           COMMAND_TEXT: ${{ inputs.text }}

@@ -774,7 +774,10 @@ async function handleMessage(env, update, text) {
     const quick = shortcut(text, index);
     if (quick && await answerFast(env, quick[0], quick[1], `↪ <i>/${quick[0]}${quick[1] ? ` ${esc(quick[1])}` : ""}</i>`, undefined, index)) return;
   }
-  // 3. free text: ask the AI (bounded); alone it may only open read-only views
+  // 3. a message with an e-mail address is an instruction to apply ("abc12 hr@firm.com"): the Python rules read it, never
+  //    a guess of the AI, which could open a view instead and lose the request
+  if (/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.test(text)) return dispatchToPython(env, update, text, "");
+  // 4. free text: ask the AI (bounded); alone it may only open read-only views
   let hint = "";
   if (env.AI) {
     let timer;
@@ -788,7 +791,7 @@ async function handleMessage(env, update, text) {
     const command = head.slice(1);
     if (FAST_READ.has(command) && await answerFast(env, command, rest.join(" "), `↪ <i>${esc(hint)} · AI</i>`)) return;
   }
-  // 4. everything else: the Python rules decide
+  // 5. everything else: the Python rules decide
   return dispatchToPython(env, update, text, hint);
 }
 
