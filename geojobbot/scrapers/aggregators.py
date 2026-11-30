@@ -29,7 +29,8 @@ class WorkableSearchBackend(Backend):
     source_type = "ats"
     min_interval_hours = 6
     api = "https://jobs.workable.com/api/v1/jobs"
-    terms = ["GIS", "geospatial", "geomatics", "surveyor", "cartographer", "lidar", "photogrammetry", "remote sensing", "SIG", "géomatique"]
+    terms = ["GIS", "geospatial", "geomatics", "surveyor", "cartographer", "lidar", "photogrammetry", "remote sensing", "SIG", "géomatique",
+             "mineral tenure", "geodatabase", "Smallworld"]
     queries_per_run = 4
 
     def run(self, ctx: RunContext) -> BackendOutput:

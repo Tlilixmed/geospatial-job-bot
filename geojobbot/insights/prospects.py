@@ -41,7 +41,13 @@ RECHECK_DAYS = 120
 MAX_PROBE_FAILURES = 3  # technical failures in a row before an employer is set aside like any other
 WATCH_RECHECK_DAYS = 14
 MAX_PROSPECTS = 4000
-PRIORITY = {"watch": 0, "award": 1, "lmia": 2, "register": 3}
+PRIORITY = {"watch": 0, "award": 1, "lmia": 2, "register": 3, "sector": 4}
+# Employers of the candidate's specialisation that carry no geospatial word in their name: mining and exploration
+# companies on a sponsor register hire the tenure and exploration GIS staff this bot looks for. Looked up last, after
+# every geospatial name. "Data mining" and "exploration" in oil, games or travel are other trades.
+SECTOR_NAME_RE = re.compile(r"\b(mining|mines|minerals?|metals|exploration|geoscience\w*|geolog\w+|gold|copper|lithium|nickel|uranium)\b")
+NOT_SECTOR_NAME_RE = re.compile(r"\b(data mining|bitcoin|crypto\w*|blockchain|text mining|process mining|games?|gaming|travel|tours?|"
+                                r"space exploration|oil|gas|petroleum|jewel\w+|goldsmith\w*|gold coast|golden|restaurant|dental|salon)\b")
 
 
 def slug_candidates(name: str) -> list[str]:
@@ -104,6 +110,8 @@ def collect_targets(state: dict, sponsor_data: dict | None, watch: list[dict] | 
         for norm, entry in (registers.get(code) or {}).items():
             if GEO_NAME_RE.search(norm) and not NOT_GEO_NAME_RE.search(norm) and entry.get("n"):
                 add(entry["n"], "register", f"on the official sponsor register of {country}", country)
+            elif SECTOR_NAME_RE.search(norm) and not NOT_SECTOR_NAME_RE.search(norm) and entry.get("n"):
+                add(entry["n"], "sector", f"a mining or exploration employer on the sponsor register of {country}", country)
     return sorted(targets.values(), key=lambda t: (PRIORITY[t["kind"]], t["key"]))
 
 

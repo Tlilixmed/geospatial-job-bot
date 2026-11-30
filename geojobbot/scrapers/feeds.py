@@ -527,7 +527,10 @@ class JobSpyBackend(Backend):
     min_interval_hours = 4
     terms = ["GIS Analyst", "GIS Technician", "Geospatial Analyst", "GIS Specialist", "LiDAR", "Cartographer",
              "Photogrammetry", "Remote Sensing Specialist", "Geomatics", "Survey Technician", "Utility GIS",
-             "CAD/GIS Technician", "Ingénieur SIG", "Géomaticien", "Topographe", "GIS Mining Exploration"]
+             "CAD/GIS Technician", "Ingénieur SIG", "Géomaticien", "Topographe", "GIS Mining Exploration",
+             # the candidate's specialisations, whose titles often carry no "GIS": terms rotate, so these lengthen the
+             # cycle (JOBSPY_TERMS_PER_RUN a run) and add no request to a run
+             "Mineral Tenure", "Land Information Analyst", "Geodatabase", "Smallworld GIS", "LiDAR Technician"]
 
     def enabled(self, ctx):
         ok, reason = super().enabled(ctx)

@@ -286,7 +286,9 @@ class JobBankBackend(Backend):
     min_interval_hours = 6
     sites = {"en": "https://www.jobbank.gc.ca", "fr": "https://www.guichetemplois.gc.ca"}
     terms = [("en", "geomatics"), ("en", "land surveyor"), ("en", "survey technician"), ("en", "remote sensing"),
-             ("en", "cartographer"), ("en", "LiDAR"), ("fr", "géomatique"), ("fr", "arpenteur"), ("fr", "cartographe"), ("fr", "SIG")]
+             ("en", "cartographer"), ("en", "LiDAR"), ("fr", "géomatique"), ("fr", "arpenteur"), ("fr", "cartographe"), ("fr", "SIG"),
+             # Canada is where mineral tenure work is advertised; both titles are rare, so the queries are cheap
+             ("en", "mineral tenure"), ("en", "land information")]
     weak_terms = {"land surveyor", "survey technician", "arpenteur"}
     queries_per_run = 3
 
@@ -357,7 +359,7 @@ class FranceTravailBackend(Backend):
     token_url = "https://entreprise.francetravail.fr/connexion/oauth2/access_token"
     api = "https://api.francetravail.io/partenaire/offresdemploi/v2/offres/search"
     terms = ["géomatique", "SIG", "géomaticien", "cartographe", "topographe", "géomètre", "télédétection", "LiDAR",
-             "photogrammétrie", "GIS"]
+             "photogrammétrie", "GIS", "Smallworld", "nuage de points"]
     queries_per_run = 4
     WINDOWS = (1, 3, 7, 14, 31)  # the only values publieeDepuis accepts
 

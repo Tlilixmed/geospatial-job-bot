@@ -45,8 +45,10 @@ def build_queries(extra: list[str] | None = None) -> list[str]:
     for role in P.DIRECT_ROLES:
         queries.append(f'"{role}" job')
     for domain in ("mining", "utility", "telecom", "fiber", "land administration", "cadastral", "mineral tenure",
-                   "electric distribution", "surveying", "drone"):
+                   "electric distribution", "surveying", "drone", "mineral exploration", "geodatabase", "forestry"):
         queries.append(f'"GIS" "{domain}" job opening')
+    for title in ("Mineral Tenure Analyst", "Mineral Land Analyst", "Exploration GIS", "Mining GIS Analyst", "Land Information Analyst"):
+        queries.append(f'"{title}" job')  # the candidate's specialisation: titles the direct-role list does not carry
     queries.extend(extra or [])
     return list(dict.fromkeys(queries))
 
