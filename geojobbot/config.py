@@ -73,6 +73,7 @@ class Settings:
     local_state_dir: str = ".state"
     state_prefix: str = ""
     allow_state_reset: bool = False
+    allow_state_shrink: bool = False  # save a state that lost more than half of its jobs since it was loaded
     raw_retention_days: int = 14
     run_retention_days: int = 90
     state_backups_keep: int = 20
@@ -247,6 +248,7 @@ def load_settings() -> Settings:
     s.local_state_dir = env_str("LOCAL_STATE_DIR", s.local_state_dir)
     s.state_prefix = env_str("STATE_PREFIX", s.state_prefix)
     s.allow_state_reset = env_bool("ALLOW_STATE_RESET", s.allow_state_reset)
+    s.allow_state_shrink = env_bool("ALLOW_STATE_SHRINK", s.allow_state_shrink)
     s.raw_retention_days = env_int("RAW_RETENTION_DAYS", s.raw_retention_days)
     s.run_retention_days = env_int("RUN_RETENTION_DAYS", s.run_retention_days)
     s.state_backups_keep = env_int("STATE_BACKUPS_KEEP", s.state_backups_keep)

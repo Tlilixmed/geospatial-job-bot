@@ -92,7 +92,8 @@ class R2Store(ObjectStore):
             if _error_code(exc) in MISSING_CODES:
                 return None
             raise self._wrap(f"head {key}", exc) from exc
-        return {"etag": str(response.get("ETag", "")).strip('"'), "size": int(response.get("ContentLength", 0))}
+        size = response.get("ContentLength")  # absent is "not said" (None), never 0: the state read-back refuses an empty object
+        return {"etag": str(response.get("ETag", "")).strip('"'), "size": int(size) if size is not None else None}
 
     def copy(self, src: str, dst: str) -> None:
         try:

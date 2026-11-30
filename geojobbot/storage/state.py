@@ -2,8 +2,11 @@
 
 Layout (keys are relative to STATE_PREFIX):
   state/state.json.gz                     authoritative state (jobs, boards, sources, cursors)
-  state/backups/<timestamp>-<run>.json.gz previous versions (last N kept)
+  state/backups/<timestamp>-<run>.json.gz previous versions (last N kept, plus the first of each of the last 14 days)
   state/conflicts/<run>.json.gz           state that could not be saved because another writer won
+  state/shrunk/<run>.json.gz              state that was not saved because it lost more than half of its jobs
+  state/damaged/<timestamp>-<run>.json.gz an unreadable state object, set aside when a backup replaced it
+  <any key>.damaged                       the damaged bytes of a derived file (descriptions, sponsors), kept once
   runs/<YYYY-MM-DD>/<run>.json.gz         run report + match diagnostics
   runs/latest.json                        latest run summary (small, uncompressed)
   raw/<YYYY-MM-DD>/<run>/<source>.jsonl.gz raw normalised snapshots (retention: RAW_RETENTION_DAYS)
@@ -12,9 +15,14 @@ Layout (keys are relative to STATE_PREFIX):
 Integrity strategy:
 * A single PUT is atomic in R2, so the state object is always a complete document.
 * The serialised document is round-trip verified before upload.
-* Before the first overwrite in a run the previous version is copied to state/backups/.
-* Optimistic concurrency: the ETag seen at load must still match before writing, otherwise the
-  write is diverted to state/conflicts/ and the run fails loudly instead of clobbering data.
+* Before the first overwrite in a run the previous version is copied to state/backups/ (an object that could
+  not be decoded goes to state/damaged/ instead: it must not push a good backup out).
+* Optimistic concurrency: the ETag comes from the same GET as the decoded bytes and the PUT carries it as
+  If-Match, so the store itself refuses the write when another writer saved in between; the write is then
+  diverted to state/conflicts/ and the run fails loudly instead of clobbering data. Only the very first write
+  (no object yet) is check-then-put: R2 does not document If-None-Match on PutObject.
+* A state that lost more than half of its jobs since it was loaded is not saved (ALLOW_STATE_SHRINK=true permits it).
+* The read-back after the write must find the object with the size that was sent.
 * A missing state object with existing backups is treated as suspicious and the newest valid
   backup is restored rather than silently starting from empty.
 """
@@ -24,8 +32,10 @@ import gzip
 import json
 import logging
 import re
+import zlib
 from datetime import timedelta
 
+from ..config import env_bool
 from ..utils.dates import parse_datetime, utcnow
 from .base import ConcurrentModificationError, ObjectStore, StorageError  # noqa: F401 - re-exported
 
@@ -34,9 +44,24 @@ log = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
 REQUIRED_KEYS = ("schema_version", "jobs", "boards", "sources", "page_cache", "cursors")
 
+# Shrink guard: a state of a valid shape that lost most of its jobs (a pruning bug, a reset flag left on) would save
+# normally, and the per-run backups rotate away in under two days. Small states are left alone: they halve honestly.
+SHRINK_GUARD_MIN_JOBS = 500   # the guard applies when the loaded state had at least this many jobs...
+SHRINK_GUARD_MIN_RATIO = 0.5  # ...and the state to save has fewer than this share of them
+BACKUP_DAILY_DAYS = 14        # beyond the newest N backups: the first backup of each of the last 14 days that have one
+BACKUP_DAY = re.compile(r"/(\d{8})T\d{6}Z-[^/]*$")
+# What read_json raises when the bytes arrived but are not the gzip or JSON they should be (a StorageError means
+# they did not arrive at all, which says nothing about the stored object).
+DAMAGED_ERRORS = (ValueError, gzip.BadGzipFile, EOFError, zlib.error)
+
 
 class StateCorruptError(Exception):
     pass
+
+
+class StateShrinkError(StateCorruptError):
+    """The state to save has lost most of the jobs it was loaded with. A StateCorruptError, so every caller that
+    already stops a run over an unusable state stops over this one too."""
 
 
 def empty_state() -> dict:
@@ -64,7 +89,7 @@ def encode_state(state: dict) -> bytes:
 def decode_state(data: bytes) -> dict:
     try:
         state = json.loads(gzip.decompress(data).decode("utf-8"))
-    except (OSError, EOFError, ValueError, UnicodeDecodeError) as exc:
+    except (OSError, EOFError, ValueError, UnicodeDecodeError, zlib.error) as exc:  # zlib: a gzip header, then garbage
         raise StateCorruptError(f"cannot decode state: {type(exc).__name__}") from exc
     validate_state(state)
     return state
@@ -84,11 +109,16 @@ def validate_state(state) -> None:
 
 
 class StateManager:
-    def __init__(self, store: ObjectStore, prefix: str = "", *, backups_keep: int = 20, allow_reset: bool = False):
+    def __init__(self, store: ObjectStore, prefix: str = "", *, backups_keep: int = 20, allow_reset: bool = False,
+                 allow_shrink: bool | None = None):
         self.store = store
         self.prefix = (prefix.strip("/") + "/") if prefix.strip("/") else ""
         self.backups_keep = backups_keep
         self.allow_reset = allow_reset
+        # None: not said by the caller, so ALLOW_STATE_SHRINK is read here (the pipeline does not pass it yet)
+        self.allow_shrink = env_bool("ALLOW_STATE_SHRINK", False) if allow_shrink is None else allow_shrink
+        self.jobs_at_load: int | None = None  # None until load(): a manager that never loaded has nothing to compare
+        self.damaged_at_load = False  # the state object was there but could not be decoded (a backup was used)
         self.etag: str | None = None
         self.loaded = False
         self.first_run = False
@@ -109,7 +139,14 @@ class StateManager:
 
     def load(self) -> dict:
         """Load state. Raises StorageError if storage is unreachable (never silently starts empty)."""
-        data = self.store.get_bytes(self.state_key)
+        state = self._read()
+        self.jobs_at_load = len(state["jobs"])
+        return state
+
+    def _read(self) -> dict:
+        # The ETag of the very GET that returned the bytes: a HEAD afterwards could describe a newer object, and a
+        # save conditional on that one would write this run's older view over it.
+        data, etag = self.store.get_tagged(self.state_key)
         if data is None:
             # Diagnose before deciding: a HEAD that succeeds where GET reported "missing" is a storage/client
             # problem, not a first run, and must never be answered by starting empty.
@@ -144,13 +181,16 @@ class StateManager:
             self.loaded = True
             self.etag = None
             return empty_state()
-        head = self.store.head(self.state_key)
+        if not etag:  # a store that hands out no ETag with the bytes: ask for it, as before
+            head = self.store.head(self.state_key)
+            etag = head["etag"] if head else None
         try:
             state = decode_state(data)
         except StateCorruptError as exc:
             log.error("state is corrupt (%s); trying backups", exc)
             state = self._load_from_backups(self._backup_keys())
-        self.etag = head["etag"] if head else None
+            self.damaged_at_load = True
+        self.etag = etag
         self.loaded = True
         return state
 
@@ -183,36 +223,81 @@ class StateManager:
         state["updated_at"] = utcnow().isoformat()
         payload = encode_state(state)
         decode_state(payload)  # round-trip verification before touching storage
+        self._refuse_shrunk(state, payload, run_id)
 
+        # This HEAD only says early, and with the ETag found, what the conditional PUT below would refuse anyway; it
+        # also tells whether there is an object to back up. The guarantee is the If-Match on the PUT.
         current = self.store.head(self.state_key)
         current_etag = current["etag"] if current else None
         if current_etag != self.etag and not (current_etag is None and self.etag is None):
-            conflict_key = self.key(f"state/conflicts/{run_id}.json.gz")
-            self.store.put_bytes(conflict_key, payload, "application/gzip")
-            raise ConcurrentModificationError(
-                f"state changed since load (expected etag {self.etag}, found {current_etag}); "
-                f"this run's state was written to {conflict_key}"
-            )
+            raise self._conflict(payload, run_id, f"found {current_etag}")
         if current is not None and not self._backed_up_this_run:
             stamp = utcnow().strftime("%Y%m%dT%H%M%SZ")
-            self.store.copy(self.state_key, self.key(f"state/backups/{stamp}-{run_id}.json.gz"))
+            if self.damaged_at_load:
+                # Not a previous version anybody could restore: as the newest backup it would be tried first at the
+                # next restore and would push a good one out. Kept apart, for whoever wants to know what happened.
+                damaged_key = self.key(f"state/damaged/{stamp}-{run_id}.json.gz")
+                self.store.copy(self.state_key, damaged_key)
+                log.warning("the unreadable state object was set aside as %s, not as a backup", damaged_key)
+            else:
+                self.store.copy(self.state_key, self.key(f"state/backups/{stamp}-{run_id}.json.gz"))
             self._backed_up_this_run = True
             self._prune_backups()
-        etag = self.store.put_bytes(self.state_key, payload, "application/gzip")
+        try:
+            # If-Match: R2 writes only while the object is still the one this manager loaded (or last wrote). Without
+            # an ETag there was no object at load and the HEAD above still found none: the first write is plain.
+            etag = self.store.put_bytes(self.state_key, payload, "application/gzip", if_match=self.etag or None)
+        except ConcurrentModificationError:
+            raise self._conflict(payload, run_id, "another writer saved it between this run's check and its write") from None
         head = self.store.head(self.state_key)  # read back: the object must be there for the next runner
         if head is None:
             raise StateCorruptError(f"{self.state_key} could not be read back after writing it (store={self.store.name})")
-        if head.get("size") not in (None, 0, len(payload)):
+        if head.get("size") not in (None, len(payload)):  # None: the store did not say; 0 is an empty object, never ours
             raise StateCorruptError(f"{self.state_key} read back with {head['size']} bytes, wrote {len(payload)}")
         self.etag = etag or head["etag"]
         self.sizes[self.state_key] = len(payload)
         log.info("state saved: %s (%d bytes, %d jobs)", self.state_key, len(payload), len(state.get("jobs", {})))
         return self.etag
 
+    def _conflict(self, payload: bytes, run_id: str, found: str) -> ConcurrentModificationError:
+        """Keep this run's state beside the one that won, and say where: nothing is written over the winner."""
+        conflict_key = self.key(f"state/conflicts/{run_id}.json.gz")
+        self.store.put_bytes(conflict_key, payload, "application/gzip")
+        return ConcurrentModificationError(
+            f"state changed since load (expected etag {self.etag}, {found}); "
+            f"this run's state was written to {conflict_key}"
+        )
+
+    def _refuse_shrunk(self, state: dict, payload: bytes, run_id: str) -> None:
+        """Shrink guard: compared with the count at load, not with the last save, so a run cannot get there in steps."""
+        before, after = self.jobs_at_load, len(state["jobs"])
+        if before is None or before < SHRINK_GUARD_MIN_JOBS or after >= before * SHRINK_GUARD_MIN_RATIO:
+            return
+        if self.allow_shrink:
+            log.warning("state shrinks from %d to %d jobs; saved because ALLOW_STATE_SHRINK=true", before, after)
+            return
+        shrunk_key = self.key(f"state/shrunk/{run_id}.json.gz")
+        self.store.put_bytes(shrunk_key, payload, "application/gzip")
+        raise StateShrinkError(
+            f"refusing to save a state of {after} jobs over the {before} that were loaded (fewer than "
+            f"{SHRINK_GUARD_MIN_RATIO:.0%} of them); {self.state_key} was left as it is and this run's state was "
+            f"written to {shrunk_key}. Set ALLOW_STATE_SHRINK=true for one run if the loss is intended"
+        )
+
     def _prune_backups(self) -> None:
+        """Keep the newest `backups_keep` (one per run: under two days of history at the production rhythm) and, beyond
+        them, the first backup of each of the last BACKUP_DAILY_DAYS days that have one, so a corruption noticed late
+        can still be rolled back. Days are counted among the backups, not on the calendar: a bot that was stopped for
+        a month keeps its fortnight."""
         try:
             backups = self._backup_keys()
-            stale = backups[self.backups_keep:]
+            first_of_day: dict[str, str] = {}
+            for key in reversed(backups):  # oldest first; names that carry no timestamp belong to no day
+                match = BACKUP_DAY.search(key)
+                if match:
+                    first_of_day.setdefault(match.group(1), key)
+            daily = {first_of_day[day] for day in sorted(first_of_day)[-BACKUP_DAILY_DAYS:]}
+            stale = [key for key in backups[self.backups_keep:] if key not in daily]
             if stale:
                 self.store.delete_keys(stale)
         except StorageError as exc:
@@ -236,6 +321,17 @@ class StateManager:
         body = "\n".join(json.dumps(r, ensure_ascii=False, default=str) for r in rows).encode("utf-8")
         self.store.put_bytes(key, gzip.compress(body, mtime=0), "application/gzip")
         return key
+
+    def keep_damaged(self, suffix: str) -> str | None:
+        """Before a damaged derived file (descriptions, sponsor registers) is written over: copy its bytes to
+        `<key>.damaged`, once. A copy already there is the first damage seen and is left alone (delete it once it has
+        been looked at). Returns the key when a copy was made. A StorageError is the caller's reason not to overwrite."""
+        key = self.key(suffix)
+        if self.store.head(key + ".damaged") is not None or self.store.head(key) is None:
+            return None
+        self.store.copy(key, key + ".damaged")
+        log.warning("%s was damaged; its bytes are kept as %s before it is written again", key, key + ".damaged")
+        return key + ".damaged"
 
     def read_json(self, suffix: str):
         return self.read_json_tagged(suffix)[0]

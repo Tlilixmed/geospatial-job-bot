@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 
+from ..storage.state import DAMAGED_ERRORS
+
 log = logging.getLogger(__name__)
 
 SUFFIX = "state/descriptions.json.gz"
@@ -17,27 +19,40 @@ MAX_ENTRIES = 2500
 
 
 class DescriptionStore:
-    def __init__(self, data: dict | None = None, unreadable: bool = False):
+    def __init__(self, data: dict | None = None, unreadable: bool = False, damaged: bool = False):
         self.data: dict[str, str] = data if isinstance(data, dict) else {}
         self.dirty = False
         self.unreadable = unreadable  # the stored file exists but could not be fetched: never write over it
+        self.damaged = damaged  # the stored file arrived but cannot be used: its bytes are set aside before the next save
 
     @classmethod
     def load(cls, manager) -> "DescriptionStore":
         try:
-            return cls(manager.read_json(SUFFIX))
-        except ValueError as exc:  # damaged beyond reading (bad gzip or JSON): start again
-            log.warning("descriptions damaged, starting again: %s", type(exc).__name__)
-            return cls()
+            stored = manager.read_json(SUFFIX)
+        except DAMAGED_ERRORS as exc:  # damaged beyond reading (bad gzip or JSON): start again
+            log.warning("descriptions damaged, starting again (the file is kept as %s.damaged when it is next written): %s",
+                        SUFFIX, type(exc).__name__)
+            return cls(damaged=True)
         except Exception as exc:  # optional data: never stop a run or a command over it
             log.warning("descriptions unreadable: %s", type(exc).__name__)
             return cls(unreadable=True)
+        if stored is not None and not isinstance(stored, dict):  # readable JSON, but not the mapping this file holds
+            log.warning("descriptions damaged, starting again (the file is kept as %s.damaged when it is next written): "
+                        "a %s where an object was expected", SUFFIX, type(stored).__name__)
+            return cls(damaged=True)
+        return cls(stored)
 
     def save(self, manager) -> bool:
         if not self.dirty or self.unreadable:
             return False
+        if self.damaged:
+            # Losing derived texts is acceptable, losing them without a trace is not: one copy of the damaged bytes
+            # stays in the bucket. Done here and not in load(), which commands call and which must never write. If the
+            # copy cannot be made the StorageError leaves this method and nothing is written over the file on this run.
+            manager.keep_damaged(SUFFIX)
         manager.write_json(SUFFIX, self.data, compress=True)
         self.dirty = False
+        self.damaged = False
         return True
 
     def get(self, canonical_id: str) -> str:
