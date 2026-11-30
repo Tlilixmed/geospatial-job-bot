@@ -798,3 +798,52 @@ def test_a_plain_message_with_a_code_and_an_address_is_a_sendto():
     c1 = job_code("ft:1")
     assert interpret(f"send {c1} to hr@bureau.example", lambda t: t == c1) == ("sendto", f"send {c1} to hr@bureau.example")
     assert interpret("write to hr@bureau.example", lambda t: False)[0] != "sendto"  # no job: not a request
+
+
+def test_sendto_by_title_with_several_jobs_on_one_line():
+    from test_commands import job as stored_job
+    from test_commands import setup
+    jobs = [stored_job("a:1", "GIS Engineer", company="Acme Mapping", last_seen=to_iso(NOW)),
+            stored_job("b:1", "Cartographer", company="Atlas Maps", last_seen=to_iso(NOW)),
+            stored_job("c:1", "GIS Analyst", company="One", last_seen=to_iso(NOW)),
+            stored_job("c:2", "GIS Analyst", company="Two", last_seen=to_iso(NOW))]
+    proc, _, _, _ = setup([], jobs)
+    proc.now, proc.settings.auto_send = NOW, True
+    reply = proc.cmd_sendto("send GIS Engineer to badlands@gmail.com Cartographer to linda@gmail.com")[0]
+    assert proc.prefs["autosend_requests"]["a:1"]["to"] == ["badlands@gmail.com"]
+    assert proc.prefs["autosend_requests"]["b:1"]["to"] == ["linda@gmail.com"]
+    assert "Acme Mapping" in reply and "Atlas Maps" in reply
+
+
+def test_an_address_without_its_at_sign_is_refused_never_repaired():
+    from test_commands import job as stored_job
+    from test_commands import setup
+    proc, _, _, _ = setup([], [stored_job("a:1", "GIS Engineer", company="Acme", last_seen=to_iso(NOW)),
+                               stored_job("b:1", "Cartographer", company="Atlas", last_seen=to_iso(NOW))])
+    proc.now, proc.settings.auto_send = NOW, True
+    reply = proc.cmd_sendto("send GIS Engineer to badlands.gmail.com Cartographer to linda@gmail.com")[0]
+    assert "badlands.gmail.com” is not an e-mail address" in reply
+    assert list(proc.prefs["autosend_requests"]) == ["b:1"]  # the other job still goes
+    assert "badlands@gmail.com" not in reply
+    for typo in ("linda@gmail", "linda.gmail.com", "linda gmail.com"):
+        assert "a:1" not in parse_titles(f"GIS Engineer to {typo}", proc)[0]
+
+
+def parse_titles(text, proc):
+    requests, problems = AS.parse_sendto(text, proc._by_code, proc._by_title)
+    return [r["cid"] for r in requests], problems
+
+
+def test_a_title_that_fits_several_jobs_lists_them_and_queues_none():
+    from test_commands import job as stored_job
+    from test_commands import setup
+    proc, _, _, _ = setup([], [stored_job("c:1", "GIS Analyst", company="One", last_seen=to_iso(NOW)),
+                               stored_job("c:2", "GIS Analyst", company="Two", last_seen=to_iso(NOW)),
+                               stored_job("d:1", "Senior GIS Analyst", company="Three", last_seen=to_iso(NOW))])
+    proc.now = NOW
+    reply = proc.cmd_sendto("send GIS Analyst to hr@x.example")[0]
+    assert reply.startswith("Nothing queued.") and job_code("c:1") in reply and job_code("c:2") in reply
+    assert "autosend_requests" not in proc.prefs or not proc.prefs["autosend_requests"]
+    assert parse_titles("send Senior GIS Analyst to hr@x.example", proc)[0] == ["d:1"]  # the exact title decides
+    assert parse_titles(f"send {job_code('c:2')} to hr@x.example", proc)[0] == ["c:2"]  # a code always works
+    assert "no current match" in parse_titles("send Hydrographer to hr@x.example", proc)[1][0]

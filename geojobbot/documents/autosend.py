@@ -89,12 +89,81 @@ MAX_REQUEST_ADDRESSES = 5
 CODE_RE = re.compile(r"(?<![0-9a-z])[0-9a-f]{5}(?![0-9a-z])")
 
 
-def parse_sendto(text: str, by_code) -> tuple[list[dict], list[str]]:
-    """The owner's "/sendto": one job per line, its code and the address(es) to apply to ("abc12 hr@firm.com", "send
-    abc12 to hr@firm.com and jobs@firm.com"). `by_code(code)` gives the stored job or None. Returns (requests, problems):
-    a line that names no known job, no address, or two jobs is a problem, never a guess."""
+# "send GIS Engineer to a@x.com Cartographer to b@y.com": each " to " / " à " ends a job and starts its address(es)
+TO_RE = re.compile(r"\s+(?:to|à|a|vers|->|→)\s+", re.I)
+# a word that was meant as an address but is not one: "badlands.gmail.com" (no @), "linda@gmail" (no domain end)
+ADDRESS_LIKE_RE = re.compile(r"^[\w.+-]+@[\w.-]*$|^[\w+-]+(?:\.[\w+-]+){2,}$|^[\w+-]+\.(?:gmail|yahoo|hotmail|outlook|live|icloud|"
+                             r"protonmail|gmx|orange|topnet)\.?[a-z]*$", re.I)
+SEND_WORDS_RE = re.compile(r"^(?:/?sendto|/?send|envoie|envoyer|envoi|apply|postule)\b[\s:,-]*", re.I)
+FILLER = {"and", "et", "&", ",", "also", "aussi", "puis", "then"}
+
+
+def _pairs(line: str) -> list[tuple[str, list[str], list[str]]] | None:
+    """[(job reference, addresses, words that look like a mistyped address)] for a line written as "JOB to ADDRESS ...",
+    or None when the line has no " to ". The words after an address up to the next " to " name the next job."""
+    chunks = TO_RE.split(SEND_WORDS_RE.sub("", line.strip()))
+    if len(chunks) < 2:
+        return None
+    pairs, ref = [], chunks[0]
+    for chunk in chunks[1:]:
+        words = chunk.split()
+        good, bad, k = [], [], 0
+        while k < len(words):
+            word = words[k].strip(",;").rstrip(".")
+            if word.lower() in FILLER:
+                k += 1
+                continue
+            if SND.ADDRESS_RE.fullmatch(word):
+                good.append(word.lower())
+            elif ADDRESS_LIKE_RE.match(word):
+                bad.append(word)
+            else:
+                break
+            k += 1
+        pairs.append((ref.strip(" ,;:"), good, bad))
+        ref = " ".join(words[k:])
+    return pairs
+
+
+def parse_sendto(text: str, by_code, by_title=None) -> tuple[list[dict], list[str]]:
+    """The owner's "/sendto". Each line is either a job code and its address(es) ("abc12 hr@firm.com") or one or more
+    "JOB to ADDRESS" pairs, where JOB is a code or a title ("send GIS Engineer to a@x.com Cartographer to b@y.com").
+    `by_code(code)` gives the stored job or None; `by_title(text)` gives (job or None, problem or None) and must refuse an
+    ambiguous title. Returns (requests, problems): a job that cannot be told for sure, or an address that is not one
+    ("badlands.gmail.com"), is a problem, never a guess."""
     requests, problems = [], []
+
+    def add(rec, code, addresses, said):
+        if len(addresses) > MAX_REQUEST_ADDRESSES:
+            problems.append(f"“{said[:60]}”: at most {MAX_REQUEST_ADDRESSES} addresses for one job")
+            return
+        requests.append({"cid": rec["canonical_id"], "code": code, "to": addresses, "title": rec.get("title"),
+                         "company": rec.get("company")})
+
     for line in [l.strip() for l in re.split(r"[\n;]+", text or "") if l.strip()]:
+        pairs = _pairs(line)
+        if pairs is not None:
+            for ref, good, bad in pairs:
+                said = f"{ref} to {' '.join(good + bad)}".strip()
+                if bad:
+                    problems.append(f"“{', '.join(bad)}” is not an e-mail address (missing @ or domain?): {ref or 'that job'} not queued")
+                    continue
+                if not good:
+                    problems.append(f"“{said[:60]}”: no e-mail address")
+                    continue
+                codes = [c for c in CODE_RE.findall(ref.lower()) if by_code(c) is not None]
+                if len(codes) == 1:
+                    add(by_code(codes[0]), codes[0], good, said)
+                    continue
+                if len(codes) > 1:
+                    problems.append(f"“{said[:60]}”: two job codes for one address")
+                    continue
+                rec, problem = by_title(ref) if by_title else (None, f"“{ref}”: give the job's code")
+                if rec is None:
+                    problems.append(problem or f"“{ref}”: no current match by that name")
+                    continue
+                add(rec, job_code(rec["canonical_id"]), good, said)
+            continue
         addresses = list(dict.fromkeys(a.rstrip(".").lower() for a in SND.ADDRESS_RE.findall(line)))
         rest = SND.ADDRESS_RE.sub(" ", line.lower())
         codes = list(dict.fromkeys(c for c in CODE_RE.findall(rest) if by_code(c) is not None))

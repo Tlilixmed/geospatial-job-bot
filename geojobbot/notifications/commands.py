@@ -346,15 +346,35 @@ class CommandProcessor:
             "/sendto": self.cmd_sendto,
         }
 
+    def _by_title(self, text: str) -> tuple[dict | None, str | None]:
+        """The one current match a title names ("GIS Engineer"), or why it cannot be told: none, or several (their
+        codes listed, the owner picks). The exact title first, then a title holding every word given."""
+        wanted = fold(text).strip(" .,:;")
+        if len(wanted) < 3:
+            return None, f"“{text}”: give the job's code"
+        current = [(cid, rec) for cid, rec in self.state.get("jobs", {}).items()
+                   if rec.get("tier") in ("high", "possible") and is_listed(rec, self.now)]
+        exact = [(cid, rec) for cid, rec in current if fold(rec.get("title") or "") == wanted]
+        words = wanted.split()
+        found = exact or [(cid, rec) for cid, rec in current if all(w in fold(rec.get("title") or "").split() for w in words)]
+        if len(found) == 1:
+            return found[0][1], None
+        if not found:
+            return None, f"“{text}”: no current match by that title. Use its code (/jobs lists them)"
+        listed = "; ".join(f"{job_code(cid)} {rec.get('title')} — {rec.get('company') or '?'}" for cid, rec in found[:5])
+        return None, f"“{text}” fits {len(found)} jobs: {listed}{'…' if len(found) > 5 else ''}. Use the code"
+
     def cmd_sendto(self, arg: str) -> list[str]:
         """/sendto code address [address…], one job per line: the owner gives the address(es), and the next scraper run
         prepares the documents and sends them at once (geojobbot/documents/autosend.py). Starts that run."""
         from ..documents.autosend import parse_sendto
-        requests, problems = parse_sendto(arg, self._by_code)
+        requests, problems = parse_sendto(arg, self._by_code, self._by_title)
+        usage = ("<code>/sendto a3f9c hr@firm.com</code> · one job per line, or "
+                 "<code>send GIS Engineer to hr@firm.com Cartographer to jobs@other.com</code>")
         if not requests:
-            return ["Usage: /sendto code address — one job per line, e.g.\n<code>/sendto a3f9c hr@firm.com</code>\n"
-                    "<code>b71e2 jobs@other.com recruiter@other.com</code>"
-                    + ("\n\n" + "\n".join(_esc(p) for p in problems) if problems else "")]
+            if problems:  # what went wrong first: that is what the owner has to fix
+                return ["Nothing queued.\n" + "\n".join(f"• {_esc(p)}" for p in problems) + "\n\n" + usage]
+            return ["Usage: " + usage]
         book = self.state.get("autosend") or {}
         lines = []
         for req in requests:
@@ -369,7 +389,7 @@ class CommandProcessor:
         head = "📨 <b>Queued to send</b> (CV and letter in the posting's language; one e-mail per job):"
         tail = []
         if problems:
-            tail.append("Not understood:\n" + "\n".join(_esc(p) for p in problems))
+            tail.append("Not queued:\n" + "\n".join(f"• {_esc(p)}" for p in problems))
         if self.prefs.get("paused"):
             tail.append("⏸ Sending is paused: these go after /resume.")
         elif not self.settings.auto_send:

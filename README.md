@@ -248,7 +248,7 @@ The bot answers messages from the configured chat only; every other chat is igno
 | `/applied code`, `/applied` | mark as applied (never alerted again) · list applications with their status |
 | `/outcome code interview\|offer\|rejected\|withdrawn\|ghosted` | record what happened to an application (feeds the weekly summary and learning) |
 | `/stopsend code` | stop an application the bot announced it will send (the ✋ button does the same) |
-| `/sendto code address [address…]` | apply by e-mail to addresses you give (one job per line for several, or "send code to hr@firm.com"): the bot starts a run, which prepares and sends at once, no veto window; never twice to one address |
+| `/sendto code address [address…]` | apply by e-mail to addresses you give (one job per line, or "send GIS Engineer to hr@firm.com Cartographer to jobs@other.com": a title must fit exactly one current match, otherwise the codes are listed; an address without its @ is refused, never repaired): the bot starts a run, which prepares and sends at once, no veto window; never twice to one address |
 | `/hide code [location\|level\|field]`, `/unhide code` | dismiss or restore a job; the reason decides what learning takes from it (a location hide counts against the country only, a level hide against nothing) |
 | `/relevant code [off]` | mark a job as a good one without applying: a positive label, half an application's weight |
 | `/mute text`, `/unmute text`, `/muted` | silence a company or title word |

@@ -178,8 +178,10 @@ def interpret(text: str, is_code: Callable[[str], bool] = lambda token: False) -
     # "ask which of these pay over 50k", a comparison of two jobs, or a question that needs reading across the matches
     if fixed[0] in ("ask", "demande", "question") and len(fixed) > 1:
         return "ask", " ".join(original[1:]).strip(" :,")
-    # "abc12 hr@firm.com", "send abc12 to hr@firm.com", a list of such lines: apply by e-mail to that address
-    if code and re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text):
+    # "abc12 hr@firm.com", "send abc12 to hr@firm.com", "send GIS Engineer to a@x.com Cartographer to b@y.com", a list of
+    # such lines: apply by e-mail to that address
+    if re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text) and (
+            code or re.match(r"\s*/?(?:send|sendto|envoie|envoyer|apply|postule)\b", text, re.I)):
         return "sendto", text.strip()
     if len(codes) >= 2 and (question or _has(t, r"\b(compare\w*|comparer|versus|vs|or|ou|better|mieux)\b")):
         return "ask", " ".join(original)
