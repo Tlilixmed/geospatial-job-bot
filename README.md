@@ -326,6 +326,13 @@ python -m geojobbot send <generated folder> --to hr@employer.example [--test] [-
   `/stopsend code`), and the first **send run** after `AUTO_SEND_DELAY_HOURS` (default 3) sends it, unless you stopped it, hid it,
   applied to it, `/pause`d (held, not dropped), or the job closed. A sent application is recorded as applied (`/outcome`
   works on it). An application that needs review is recorded as skipped with its reason, never retried. No daily cap.
+  **Which address.** One a source gives as the application contact (France Travail's contact block, a page's
+  schema.org `applicationContact`), else the one the full posting says to apply to: the words before it must say so
+  ("send your CV to", "envoyez votre candidature à", "Apply:") and its sentence must not be about questions,
+  accessibility, accommodation or a contact person (on the first 11 announcements, 6 addresses were of that kind).
+  Failing both, the recruitment mailbox the employer publishes on its own site, when the source names that site
+  (careers@, jobs@, recrutement@, rh@; never info@ or a person; no domain is guessed). The send run checks an
+  announced application again before it goes: an address or a request that no longer passes cancels it, with a note.
   When a posting gives no address, `/sendto code hr@firm.com` gives one: the same documents and checks, sent by the
   send run the command starts, to every address on the line in one e-mail.
   **Two runs.** The scraper run only announces. Sending is `.github/workflows/send.yml` (`python -m geojobbot send-due`):

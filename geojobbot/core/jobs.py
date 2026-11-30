@@ -52,6 +52,9 @@ def _apply(rec: JobRecord, fused: FusedJob, result: MatchResult, now) -> None:
     rec.company = fused.company or rec.company
     rec.url = fused.url or rec.url
     rec.apply_url = fused.apply_url or rec.apply_url
+    if fused.apply_email:
+        rec.apply_email, rec.apply_email_source = fused.apply_email, fused.apply_email_source
+    rec.company_url = fused.company_url or rec.company_url
     rec.location_raw = loc.raw
     rec.city, rec.region, rec.country = loc.city, loc.region, loc.country
     rec.remote, rec.remote_scope, rec.work_mode = loc.remote, loc.remote_scope, loc.work_mode

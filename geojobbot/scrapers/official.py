@@ -21,6 +21,7 @@ from ..models import BackendOutput, RawJob
 from ..utils.dates import parse_datetime
 from ..utils.http import FetchError
 from ..utils.location import ISO_CODES
+from ..utils.contacts import contact_address
 from ..utils.text import fold, html_to_text
 from .base import Backend, RunContext
 from .feeds import days_window, rotating_batch
@@ -222,6 +223,7 @@ class EuresBackend(Backend):
             description=html_to_text(text.get("description") or item.get("description")),
             location_raw=", ".join(c for c in countries if c), posted_at=posted, posted_at_reliable=posted is not None,
             source_job_id=f"eures:{item['id']}", extraction_method="api", geo_context=False,
+            apply_email=contact_address({k: v for k, v in item.items() if k != "translations"}),
         )
 
     def run(self, ctx: RunContext) -> BackendOutput:
@@ -452,4 +454,5 @@ class FranceTravailBackend(Backend):
             location_raw=f"{city.title()}, France".strip(", "), employment_type=contract or None,
             salary=(item.get("salaire") or {}).get("libelle") or None, posted_at=posted, posted_at_reliable=posted is not None,
             source_job_id=f"francetravail:{item['id']}", extraction_method="api", geo_context=True,
+            apply_email=contact_address(item.get("contact"), depth=1),  # courriel, or an address in coordonnees1..3
         )

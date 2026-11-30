@@ -24,6 +24,7 @@ from datetime import timedelta
 
 from ..utils.dates import parse_datetime, to_iso
 from ..utils.location import FULLY_REMOTE_TEXT_RE, ParsedLocation, parse_location
+from ..utils.contacts import one_address
 from ..utils.text import fold, normalize_company, normalize_title, sha1
 from ..utils.urls import canonicalize_url, is_aggregator
 
@@ -53,6 +54,9 @@ class FusedJob:
     board_keys: set = field(default_factory=set)
     aliases: list = field(default_factory=list)
     fuzzy_key: str | None = None
+    apply_email: str | None = None
+    apply_email_source: str | None = None
+    company_url: str | None = None
 
     @property
     def description_hash(self) -> str | None:
@@ -308,6 +312,10 @@ def fuse(raws: list[RawJob], state_jobs: dict, now) -> list[FusedJob]:
         posted_source = reliable[0] if reliable else next((r for r in group_raws if r.posted_at), None)
         top = group_raws[0]
         aliases = list(dict.fromkeys(all_keys + fuzzy_keys))[:25]
+        # the address to apply to: a source's contact field first, else the one the whole posting gives (read here, before
+        # the stored text is cut to 6,000 characters: "send your CV to ..." is often its last line)
+        contact = next((r for r in group_raws if r.apply_email), None)
+        texted = None if contact else next((a for a in (one_address(r.description) for r in group_raws) if a), None)
         fused.append(FusedJob(
             canonical_id=cid, raws=group_raws, title=top.title.strip(), company=_pick(group_raws, "company"),
             url=_pick(group_raws, "url"), apply_url=apply_url, description=description, location=location,
@@ -317,6 +325,9 @@ def fuse(raws: list[RawJob], state_jobs: dict, now) -> list[FusedJob]:
             from_rotation=all(r.from_rotation for r in group_raws),
             board_keys={r.board_key for r in group_raws if r.board_key}, aliases=aliases,
             fuzzy_key=fuzzy_keys[0] if fuzzy_keys else None,
+            apply_email=contact.apply_email if contact else texted,
+            apply_email_source=(f"the contact {contact.source_name} gives" if contact else "the posting" if texted else None),
+            company_url=_pick(group_raws, "company_url"),
         ))
     return fused
 

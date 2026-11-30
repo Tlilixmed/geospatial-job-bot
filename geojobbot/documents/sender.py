@@ -69,9 +69,8 @@ def parse_email_master(text: str) -> tuple[dict[str, str], str]:
 
 def recipient_from_posting(text: str) -> str | None:
     """The address a posting says to apply to, when it gives exactly one: never guessed, never a no-reply."""
-    found = {a.rstrip(".").lower() for a in ADDRESS_RE.findall(text or "")}
-    found = {a for a in found if not NOT_A_RECIPIENT_RE.search(a)}
-    return found.pop() if len(found) == 1 else None
+    from ..utils.contacts import one_address
+    return one_address(text)
 
 
 def _addresses(text: str) -> set[str]:

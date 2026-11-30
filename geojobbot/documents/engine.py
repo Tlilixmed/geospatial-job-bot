@@ -44,7 +44,10 @@ REQUESTS = {
     "salary expectations": r"\b(?:salary\s+(?:expectations?|requirements?)|expected\s+salary|pretentions?\s+salariales?|remuneration\s+souhaitee)\b",
     "references or recommendation letters": r"\b(?:(?:two|three|2|3)\s+(?:professional\s+)?references|references?\s+(?:from|of)\s+(?:previous|former)|"
                                             r"letters?\s+of\s+recommendation|lettres?\s+de\s+recommandation)\b",
-    "transcripts or diploma copies": r"\b(?:transcripts?|releves?\s+de\s+notes|cop(?:y|ies)\s+of\s+(?:your\s+)?(?:diploma|degree)s?|copies?\s+des?\s+diplomes?)\b",
+    "transcripts or diploma copies": r"\b(?:transcripts?|releves?\s+de\s+notes|cop(?:y|ies)\s+of\s+(?:your\s+)?(?:diploma|degree)s?|"
+                                     r"cop(?:y|ies|ie)s?\b[^.;\n]{0,40}\b(?:dipl\w+|degree\w*|attestation\w*|certificat\w*))\b",
+    # "CV daté et signé (légalisé)": a document only the owner can sign
+    "a signed or certified CV": r"\b(?:cv|curriculum(?:\s+vitae)?|resume)\b[^.;\n]{0,25}\b(?:signe|legalise|certifie|signed|notari[sz]ed|certified)\b",
     "a writing or work sample": r"\b(?:writing|work)\s+samples?\b|\bexemples?\s+de\s+(?:travaux|realisations)\b",
     "an application form or questionnaire": r"\b(?:application\s+form|questionnaire|formulaire\s+de\s+candidature)\b",
     "proof of a right to work or a permit": r"\b(?:proof|evidence)\s+of\s+(?:your\s+)?(?:right|eligibility)\s+to\s+work\b|\bcopie\s+(?:du|de\s+votre)\s+titre\s+de\s+sejour\b",

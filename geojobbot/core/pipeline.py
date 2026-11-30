@@ -367,7 +367,8 @@ class Pipeline:
             try:  # never the reason a run fails: what it did is in the state's book and the counts
                 from ..documents import autosend
                 # announcing only: the send run (send.yml) sends, so a /sendto never waits for a scrape to end
-                counts.update(autosend.announce(manager, state, self.prefs or {}, settings, notifier, self.now, self.descriptions))
+                counts.update(autosend.announce(manager, state, self.prefs or {}, settings, notifier, self.now, self.descriptions,
+                                                client=client))
             except Exception as exc:
                 log.warning("auto-send failed: %s", type(exc).__name__)
                 counts["autosend_error"] = 1

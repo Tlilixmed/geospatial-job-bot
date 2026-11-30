@@ -244,14 +244,17 @@ def has_work(manager, prefs: dict, now) -> bool:
     return due or asked
 
 
-def candidates(state: dict, prefs: dict, settings, now, descriptions, book: dict | None = None) -> tuple[list[tuple[str, dict, str]], Counter]:
-    """(cid, record, address) for every job that may be prepared now, best score first."""
+def candidates(state: dict, prefs: dict, settings, now, descriptions, book: dict | None = None,
+               lookup=None) -> tuple[list[tuple[str, dict, str, str]], Counter]:
+    """(cid, record, address, where the address came from) for every job that may be prepared now, best score first.
+    The address: the one stored on the job (a source's contact field, or the full posting before it was cut), else the
+    one the kept text gives, else `lookup(rec)`, the employer's own site (careers.find, bounded by the caller)."""
     book = book if book is not None else (state.get("autosend") or {})
     counts = Counter()
     acted = set(prefs.get("hidden") or []) | set(prefs.get("applied") or {})
     recent = {_employer(e) for e in book.values() if e.get("status") in (SENT, PENDING)
               and (parse_datetime(e.get("at")) or now) >= now - timedelta(days=settings.auto_send_employer_days)}
-    out = []
+    eligible = []
     for cid, rec in state.get("jobs", {}).items():
         if cid in book or rec.get("tier") != TIER_HIGH or not rec.get("notified") or cid in acted:
             continue
@@ -259,22 +262,29 @@ def candidates(state: dict, prefs: dict, settings, now, descriptions, book: dict
             continue
         if is_muted(rec, getattr(settings, "muted_terms", [])):
             continue
-        to = SND.recipient_from_posting(descriptions.get(cid) if descriptions is not None else "")
-        if not to:
-            counts["autosend_no_address"] += 1
-            continue
         if _employer(rec) and _employer(rec) in recent:
             counts["autosend_employer_recent"] += 1
             continue
-        out.append((cid, rec, to))
-    out.sort(key=lambda item: -int(item[1].get("score") or 0))
+        eligible.append((cid, rec))
+    eligible.sort(key=lambda item: -int(item[1].get("score") or 0))  # the best first: they get the lookups first, too
     chosen, employers = [], set()
-    for cid, rec, to in out:  # one per employer in a run as well: the best-scored job goes
-        if _employer(rec) and _employer(rec) in employers:
+    for cid, rec in eligible:
+        if _employer(rec) and _employer(rec) in employers:  # one per employer in a run as well: the best-scored job goes
             counts["autosend_employer_recent"] += 1
             continue
+        to, source = rec.get("apply_email"), rec.get("apply_email_source") or "the posting"
+        if not to:
+            to, source = SND.recipient_from_posting(descriptions.get(cid) if descriptions is not None else ""), "the posting"
+        if not to and lookup is not None:
+            found = lookup(rec)
+            if found:
+                to, source = found
+                counts["autosend_address_from_site"] += 1
+        if not to:
+            counts["autosend_no_address"] += 1
+            continue
         employers.add(_employer(rec))
-        chosen.append((cid, rec, to))
+        chosen.append((cid, rec, to, source))
     return chosen, counts
 
 
@@ -282,16 +292,54 @@ def _announce(rec: dict, entry: dict, settings) -> tuple[str, dict | None]:
     from ..notifications.telegram import _esc
     code = entry["code"]
     when = parse_datetime(entry["send_after"])
+    source = entry.get("address_source") or "the posting"
     text = (f"📨 <b>Application ready to send</b> · {_esc(rec.get('title'))} — {_esc(rec.get('company') or '?')}\n"
-            f"To {_esc(entry['to'])} · {entry['language'].upper()} CV and letter · score {int(rec.get('score') or 0)}\n"
+            f"To {_esc(entry['to'])} ({_esc(source)}) · {entry['language'].upper()} CV and letter · score {int(rec.get('score') or 0)}\n"
             f"Goes out after {when:%d %b %H:%M} UTC unless you stop it: ✋ below, or /stopsend {code}. /why {code}")
     buttons = {"inline_keyboard": [[{"text": "✋ Stop sending", "callback_data": f"s|{code}"}]]} if settings.telegram_buttons else None
     return text, buttons
 
 
-def announce(manager, state, prefs, settings, notifier, now, descriptions, renderer=None) -> Counter:
-    """The scraper run's part: prepare and announce new applications. Nothing is sent here."""
-    return _run(manager, state, prefs, settings, notifier, now, descriptions, renderer, None, send=False, new=True)
+def announce(manager, state, prefs, settings, notifier, now, descriptions, renderer=None, client=None, clock=None) -> Counter:
+    """The scraper run's part: prepare and announce new applications. Nothing is sent here. With `client`, a High match
+    whose posting gives no address may get the recruitment address its employer publishes (careers.find)."""
+    lookup = site_lookup(state, client, now, clock) if client is not None else None
+    return _run(manager, state, prefs, settings, notifier, now, descriptions, renderer, None, send=False, new=True, lookup=lookup)
+
+
+SITE_LOOKUPS_PER_RUN = 10      # employers whose site is read in one run
+SITE_LOOKUP_SECONDS = 90       # and the time all of them may take together
+SITE_RECHECK_DAYS = 30         # what a site said, found or not, is kept this long (state["careers_contacts"])
+
+
+def site_lookup(state: dict, client, now, clock=None):
+    """lookup(rec) -> (address, where it came from) or None: the employer's published recruitment address, remembered per
+    employer, read for at most SITE_LOOKUPS_PER_RUN employers and SITE_LOOKUP_SECONDS per run."""
+    import time
+    from . import careers
+    clock = clock or time.monotonic
+    memo = state.setdefault("careers_contacts", {})
+    deadline = clock() + SITE_LOOKUP_SECONDS
+    budget = {"left": SITE_LOOKUPS_PER_RUN}
+
+    def lookup(rec: dict):
+        key = _employer(rec)
+        if not key:
+            return None
+        known = memo.get(key)
+        fresh = known and (parse_datetime(known.get("checked")) or now) >= now - timedelta(days=SITE_RECHECK_DAYS)
+        if not fresh:
+            if budget["left"] <= 0 or clock() > deadline:
+                return None
+            budget["left"] -= 1
+            known = {**careers.find(client, rec, deadline, clock), "checked": to_iso(now)}
+            memo[key] = known
+        if not known.get("address"):
+            return None
+        page = (known.get("page") or "").replace("https://", "")
+        return known["address"], f"published on {page}" if page else "the employer's website"
+
+    return lookup
 
 
 def send_due(manager, state, prefs, settings, notifier, now, descriptions, renderer=None, smtp=None) -> Counter:
@@ -304,7 +352,8 @@ def run(manager, state, prefs, settings, notifier, now, descriptions, renderer=N
     return _run(manager, state, prefs, settings, notifier, now, descriptions, renderer, smtp, send=True, new=True)
 
 
-def _run(manager, state, prefs, settings, notifier, now, descriptions, renderer, smtp, *, send: bool, new: bool) -> Counter:
+def _run(manager, state, prefs, settings, notifier, now, descriptions, renderer, smtp, *, send: bool, new: bool,
+         lookup=None) -> Counter:
     counts = Counter()
     if not settings.auto_send or settings.dry_run:
         return counts
@@ -329,7 +378,7 @@ def _run(manager, state, prefs, settings, notifier, now, descriptions, renderer,
 
         try:
             if send:
-                _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, counts, tell)
+                _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, counts, tell, descriptions)
                 if not settings.alerts_paused:  # the owner's own requests (/sendto): no veto window
                     for cid, req in (prefs.get("autosend_requests") or {}).items():
                         if (book.get(cid) or {}).get("request_at") == req.get("at"):
@@ -337,18 +386,34 @@ def _run(manager, state, prefs, settings, notifier, now, descriptions, renderer,
                         _send_requested(manager, root, state, book, cid, req, descriptions, settings, now, renderer, smtp, counts, tell)
                         changed.add(cid)
             if new and not settings.alerts_paused:
-                _announce_new(manager, root, state, prefs, settings, book, changed, now, descriptions, renderer, counts, tell)
+                _announce_new(manager, root, state, prefs, settings, book, changed, now, descriptions, renderer, counts, tell, lookup)
         finally:  # what was sent is recorded even when a later step fails: never sent twice
             save_book(manager, book, changed)
     return counts
 
 
-def _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, counts, tell) -> None:
+def _still_right(entry: dict, text: str) -> str | None:
+    """Why an announced application must not go after all, by today's rules, or None. An address read from the posting
+    must still be the one it says to apply to (the rule got stricter on 2026-11-30, after addresses for accessibility
+    questions went into the first announcements), and the posting must not ask for anything only the owner can give."""
+    from ..utils.contacts import application_address
+    if text and (entry.get("address_source") or "the posting") == "the posting" and application_address(text) != entry["to"]:
+        return f"{entry['to']} is not an address the posting gives for applications (questions, accessibility or a contact person?)"
+    asks = E.requested_items(text)
+    if asks:
+        return "the posting asks for " + " and ".join(asks)
+    return None
+
+
+def _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, counts, tell, descriptions=None) -> None:
     for cid, entry in book.items():
         if entry.get("status") != PENDING or (parse_datetime(entry.get("send_after")) or now) > now:
             continue
         rec = state["jobs"].get(cid) or {}
+        text = (descriptions.get(cid) if descriptions is not None else "") or ""
+        wrong = _still_right(entry, text) if not stop_requested(prefs, entry["code"]) else None
         why_not = ("you stopped it" if stop_requested(prefs, entry["code"]) else
+                   wrong if wrong else
                    "sending is paused (/pause)" if settings.alerts_paused else
                    "you applied to it or hid it" if cid in set(prefs.get("hidden") or []) | set(prefs.get("applied") or {}) else
                    "the job is no longer listed or was found closed" if not rec or is_closed(rec) or not is_listed(rec, now) else None)
@@ -358,7 +423,8 @@ def _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, c
         if why_not:
             entry.update(status=STOPPED if why_not == "you stopped it" else CANCELLED, reason=why_not, at=to_iso(now))
             counts["autosend_" + entry["status"]] += 1
-            tell(f"✋ Not sent: {rec.get('title') or entry.get('title')} — {entry.get('company') or '?'} ({why_not}).")
+            hint = f"\nIf you know the right address: /sendto {entry['code']} address" if wrong else ""
+            tell(f"✋ Not sent: {rec.get('title') or entry.get('title')} — {entry.get('company') or '?'} ({why_not}).{hint}")
             continue
         folder = _download_folder(manager, root, entry["code"])
         try:
@@ -380,10 +446,10 @@ def _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, c
         _record_applied(manager, cid, rec, entry, now)
 
 
-def _announce_new(manager, root, state, prefs, settings, book, changed, now, descriptions, renderer, counts, tell) -> None:
-    chosen, found = candidates(state, prefs, settings, now, descriptions, book)
+def _announce_new(manager, root, state, prefs, settings, book, changed, now, descriptions, renderer, counts, tell, lookup=None) -> None:
+    chosen, found = candidates(state, prefs, settings, now, descriptions, book, lookup)
     counts.update(found)
-    for cid, rec, to in chosen:
+    for cid, rec, to, source in chosen:
         code = job_code(cid)
         job = E.Job(title=rec.get("title") or "", company=rec.get("company") or "", location=rec.get("location_raw") or "",
                     url=rec.get("url") or "", description=descriptions.get(cid), code=code)
@@ -394,7 +460,7 @@ def _announce_new(manager, root, state, prefs, settings, book, changed, now, des
             counts["autosend_prepare_failed"] += 1
             continue
         folder = Path(report["folder"])
-        entry = {"code": code, "to": to, "title": job.title, "company": job.company, "at": to_iso(now),
+        entry = {"code": code, "to": to, "title": job.title, "company": job.company, "at": to_iso(now), "address_source": source,
                  "language": next((d.get("language") for d in report["documents"] if d.get("language")), None)}
         changed.add(cid)
         if report["status"] != "ready":

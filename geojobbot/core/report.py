@@ -98,7 +98,8 @@ def build_summary(report: dict) -> str:
         f"  Held back (posting found closed): {c.get('held_closed', 0)} of {c.get('liveness_checked', 0)} asked",
         f"  Auto-send: {c.get('autosend_announced', 0)} announced, {c.get('autosend_sent', 0)} sent, "
         f"{c.get('autosend_stopped', 0) + c.get('autosend_cancelled', 0)} stopped, {c.get('autosend_skipped', 0)} left for review, "
-        f"{c.get('autosend_failed', 0)} failed",
+        f"{c.get('autosend_failed', 0)} failed; addresses from employers' sites {c.get('autosend_address_from_site', 0)}, "
+        f"none found {c.get('autosend_no_address', 0)}",
         f"  Deferred (per-run cap): {c.get('deferred_by_cap', 0)}",
         f"  Muted / hidden or applied / held while paused: {c.get('muted', 0)} / {c.get('hidden', 0)} / {c.get('paused', 0)}",
         f"  Held back, hard visa route (still in /jobs): {c.get('held_hard_route', 0)}",

@@ -19,6 +19,7 @@ from bs4 import BeautifulSoup
 
 from ..models import RawJob
 from ..utils.dates import parse_datetime
+from ..utils.contacts import contact_address
 from ..utils.text import clean_whitespace, html_to_text
 from ..utils.urls import absolutize, host_of, is_http_url, looks_like_job_url
 from .ats.detect import detect
@@ -189,6 +190,8 @@ def parse_jsonld_postings(soup: BeautifulSoup, page_url: str, now=None) -> tuple
             location_raw=location_raw, remote_flag=remote, employment_type=str(employment) if employment else None,
             salary=_salary_from_jsonld(posting), posted_at=date_posted, posted_at_reliable=date_posted is not None,
             native_id=native, source_job_id=source_job_id or None, extraction_method="jsonld",
+            apply_email=contact_address(posting.get("applicationContact"), depth=1),
+            company_url=(_text(org.get("url") or org.get("sameAs")) or None) if isinstance(org, dict) else None,
         ))
     return jobs, expired, errors
 

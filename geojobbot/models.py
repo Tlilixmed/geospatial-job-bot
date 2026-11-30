@@ -47,6 +47,8 @@ class RawJob:
     extraction_method: str = "api"
     from_rotation: bool = False  # discovered board checked on a rotating schedule
     geo_context: bool = False  # source is known to be geospatial (configured board, keyword search)
+    apply_email: str | None = None  # an address to apply to that the source gives in a contact field
+    company_url: str | None = None  # the employer's own website, when the source names it (schema.org hiringOrganization)
 
     @property
     def priority(self) -> int:
@@ -108,6 +110,9 @@ class JobRecord:
     sponsor: list = field(default_factory=list)  # official visa-sponsor registers the employer appears on
     ai: dict = field(default_factory=dict)  # Workers AI second opinion: fit, summary, concerns, requirements, veto
     deadline: str | None = None  # application deadline read from the description (ISO date)
+    apply_email: str | None = None  # the address to apply to: a source's contact field, else the one the full posting gives
+    apply_email_source: str | None = None  # where it came from, said in the auto-send announcement
+    company_url: str | None = None  # the employer's own website, when a source names it
     # what the scorer says about an accepted job besides its score: {"category", "confidence", "eligibility"} (core/jobs.py)
     labels: dict = field(default_factory=dict)
     deadline_reminded: bool = False
