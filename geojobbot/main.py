@@ -30,6 +30,7 @@ from .scrapers.ats.detect import detect, parse_board_url
 from .scrapers.ats.more_ats import all_adapters
 from .scrapers.base import RunContext
 from .scrapers.generic import extract_jobs
+from .storage.base import StorageError
 from .storage.state import ConcurrentModificationError, StateManager
 from .utils.dates import utcnow
 from .utils.http import FetchError, HttpClient
@@ -221,7 +222,7 @@ def cmd_documents(settings, args) -> int:
         try:
             manager = StateManager(build_store(settings), settings.state_prefix)
             names = autosend.upload_masters(manager, root)
-        except (engine.MasterError, ConfigError, OSError) as exc:
+        except (engine.MasterError, ConfigError, StorageError, OSError) as exc:
             print(exc)
             return 1
         print(f"uploaded to the bucket ({manager.key(autosend.MASTER_PREFIX)}): {', '.join(names)}")
