@@ -36,7 +36,7 @@ class ObjectStore(ABC):
 
     @abstractmethod
     def head(self, key: str) -> dict | None:
-        """Return {'etag': str, 'size': int} or None if missing."""
+        """Return {'etag': str, 'size': int} or None if missing (size None when the store does not say; 0 is an empty object)."""
 
     @abstractmethod
     def copy(self, src: str, dst: str) -> None: ...

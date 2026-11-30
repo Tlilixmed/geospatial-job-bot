@@ -24,6 +24,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from datetime import timedelta
 
+from ..storage.state import DAMAGED_ERRORS
 from ..utils.dates import parse_datetime, to_iso
 from ..utils.http import FetchError
 from ..utils.text import fold, normalize_company
@@ -207,18 +208,41 @@ class SponsorRegistry:
         self.data = data if isinstance(data, dict) else {}
         self.data.setdefault("registers", {})
         self._cores: dict[str, dict[str, str]] = {}
+        self.unreadable = False  # the stored file exists but could not be fetched: not written over on this run
+        self.damaged = False     # the stored file arrived but cannot be used: its bytes are set aside before the next save
 
     # -- storage
     @classmethod
     def load(cls, manager) -> "SponsorRegistry":
+        """No stored file is an empty register (the first run downloads it). A file that could not be fetched is an
+        empty register for this run only: save() leaves the stored one alone, so a network fault cannot replace five
+        registers by the ones that happened to download today. A file that arrived damaged is downloaded again."""
+        registry = cls()
         try:
-            return cls(manager.read_json(STORE_SUFFIX))
+            stored = manager.read_json(STORE_SUFFIX)
+        except DAMAGED_ERRORS as exc:  # bad gzip or JSON
+            log.warning("sponsor registers damaged, to be downloaded again: %s", type(exc).__name__)
+            registry.damaged = True
+            return registry
         except Exception as exc:  # unreadable reference data must never stop a run
             log.warning("sponsor registers unreadable: %s", type(exc).__name__)
-            return cls()
+            registry.unreadable = True
+            return registry
+        if stored is not None and not isinstance(stored, dict):
+            log.warning("sponsor registers damaged, to be downloaded again: a %s where an object was expected",
+                        type(stored).__name__)
+            registry.damaged = True
+            return registry
+        return cls(stored)
 
     def save(self, manager) -> None:
+        if self.unreadable:
+            log.warning("sponsor registers not saved: the stored file could not be read on this run and is left as it is")
+            return
+        if self.damaged:
+            manager.keep_damaged(STORE_SUFFIX)  # one copy of the damaged bytes stays; a failed copy stops the overwrite
         manager.write_json(STORE_SUFFIX, self.data, compress=True)
+        self.damaged = False
 
     def stale(self, now) -> bool:
         checked = parse_datetime(self.data.get("checked_at"))
