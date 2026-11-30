@@ -8,6 +8,7 @@
   python -m geojobbot documents init --cv-en-html F ...   install the owner's CV and letter as protected masters
   python -m geojobbot apply --title T --company C --description-file F   CV and letter for one job (or --code CODE)
   python -m geojobbot send FOLDER --to ADDRESS [--test] [--dry-run]   e-mail a prepared application in its language
+  python -m geojobbot send-due [--check]   the send run: due automatic applications and /sendto requests
   python -m geojobbot inspect [--job Q] [--sources] [--boards STATUS] [--run latest [--grep Q]]
   python -m geojobbot selftest-r2         live R2 round-trip under selftest/ (never touches state)
   python -m geojobbot selftest-telegram   send one test message
@@ -323,6 +324,34 @@ def cmd_send(settings, args) -> int:
     return 0
 
 
+def cmd_send_due(settings, args) -> int:
+    """The send run (.github/workflows/send.yml). --check exits 0 when there is something to send, 3 when not."""
+    from .core.descriptions import DescriptionStore
+    from .core.prefs import apply_prefs, load_prefs
+    from .documents import autosend
+    if not settings.auto_send:
+        print("AUTO_SEND is off: nothing is sent")
+        return 3 if args.check else 0
+    try:
+        manager = StateManager(build_store(settings), settings.state_prefix)
+        prefs = load_prefs(manager)
+        apply_prefs(settings, prefs)
+        if args.check:
+            work = autosend.has_work(manager, prefs, utcnow())
+            print("something to send" if work else "nothing to send")
+            return 0 if work else 3
+        notifier = None
+        if settings.telegram_configured:
+            from .notifications.telegram import TelegramNotifier
+            notifier = TelegramNotifier(settings.telegram_bot_token, settings.telegram_chat_id, delay_s=settings.telegram_delay_s)
+        counts = autosend.send_due(manager, manager.peek(), prefs, settings, notifier, utcnow(), DescriptionStore.load(manager))
+    except (ConfigError, StorageError) as exc:
+        print(f"send run failed: {exc}")
+        return 1
+    print("send run: " + (", ".join(f"{k.replace('autosend_', '')} {v}" for k, v in sorted(counts.items())) or "nothing to do"))
+    return 1 if counts.get("autosend_masters_invalid") or counts.get("autosend_no_masters") else 0
+
+
 def cmd_inspect(settings, args) -> int:
     try:
         store = build_store(settings)
@@ -495,6 +524,8 @@ def main(argv=None) -> int:
     p.add_argument("--dir")
     p.add_argument("--send-to", help="e-mail the application when it is ready; 'auto' = the one address the posting gives")
     p.add_argument("--dry-run", action="store_true", help="with --send-to: check and show the e-mail, send nothing")
+    p = sub.add_parser("send-due")
+    p.add_argument("--check", action="store_true", help="exit 0 when there is something to send, 3 when not")
     p = sub.add_parser("send")
     p.add_argument("folder", help="a generated application folder (it holds changes_report.json)")
     p.add_argument("--to", required=True)
@@ -520,7 +551,7 @@ def main(argv=None) -> int:
         return 1
     _setup_logging(settings)
     handlers = {"run": cmd_run, None: cmd_run, "validate-sources": cmd_validate, "diagnose": cmd_diagnose,
-                "score": cmd_score, "evaluate": cmd_evaluate, "documents": cmd_documents, "apply": cmd_apply, "send": cmd_send, "inspect": cmd_inspect, "selftest-r2": cmd_selftest_r2,
+                "score": cmd_score, "evaluate": cmd_evaluate, "documents": cmd_documents, "apply": cmd_apply, "send": cmd_send, "send-due": cmd_send_due, "inspect": cmd_inspect, "selftest-r2": cmd_selftest_r2,
                 "selftest-telegram": cmd_selftest_telegram, "set-commands": cmd_set_commands, "commands": cmd_commands}
     return handlers[args.command](settings, args)
 

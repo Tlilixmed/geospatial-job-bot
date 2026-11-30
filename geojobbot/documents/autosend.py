@@ -1,16 +1,18 @@
 """Applications that send themselves, with a veto: a High match whose posting gives an address to apply to.
 
-Each scraper run (AUTO_SEND=true):
+Two runs share the work (AUTO_SEND=true):
 
-  1. due   applications announced at least AUTO_SEND_DELAY_HOURS ago are sent, unless the owner tapped ✋ Stop (the
+  scraper run (announce)  every High match already alerted on, still open, whose posting gives exactly one address to
+           apply to and whose employer received nothing from us in AUTO_SEND_EMPLOYER_DAYS, gets its documents
+           prepared. A "ready" application is announced in Telegram with its send time and a ✋ Stop button; otherwise
+           it is recorded as skipped, with the reason, and never retried. Nothing is sent by a scraper run.
+  send run (send_due)     .github/workflows/send.yml, every 20 minutes and at once after /sendto, a few minutes long:
+           sends the announced applications past their AUTO_SEND_DELAY_HOURS, unless the owner tapped ✋ Stop (the
            Worker writes prefs["autosend_stop"]), sent /stopsend, /pause, or since hid, applied to, or lost the job;
-  2. new   every High match already alerted on, still open, whose posting gives exactly one address to apply to and
-           whose employer received nothing from us in AUTO_SEND_EMPLOYER_DAYS, gets its documents prepared. When the
-           application is "ready" it is announced in Telegram with its send time and a ✋ Stop button; otherwise it is
-           recorded as skipped, with the reason, and never retried.
+           and the owner's /sendto requests, with no veto window. One send run at a time, so nothing goes twice.
 
 The masters live in the private bucket (applications/master/, uploaded with `documents upload`), the prepared documents
-beside them (applications/generated/<job code>/), and the book of what happened in state["autosend"]. The checks of
+beside them (applications/generated/<job code>/), and the book of what happened in state/autosend.json. The checks of
 geojobbot/documents (masters, tailoring proofs, PDF checks, one address everywhere, never twice) all apply.
 """
 from __future__ import annotations
@@ -25,7 +27,7 @@ from pathlib import Path
 from ..core.jobs import alert_block_reason, is_closed, is_listed, is_muted
 from ..models import TIER_HIGH
 from ..utils.dates import parse_datetime, to_iso
-from ..utils.text import fold, job_code, normalize_company
+from ..utils.text import job_code, normalize_company
 from . import engine as E
 from . import sender as SND
 
@@ -188,9 +190,63 @@ def stop_requested(prefs: dict, code: str) -> bool:
     return code in (prefs.get("autosend_stop") or {})
 
 
-def candidates(state: dict, prefs: dict, settings, now, descriptions) -> tuple[list[tuple[str, dict, str]], Counter]:
+# ---------------------------------------------------------------------------------------------------- the book
+# What happened to every application, by job id. Its own object in the bucket, not part of the state: the send run
+# (send-due, .github/workflows/send.yml) writes it while a scraper run may be busy with the state. Every write is
+# conditional on the version read, and a write that finds a newer book merges its own entries into it and tries again.
+BOOK_SUFFIX = "state/autosend.json"
+
+
+class Book(dict):
+    etag: str | None = None
+
+
+def load_book(manager, state: dict | None = None) -> Book:
+    data, etag = manager.read_json_tagged(BOOK_SUFFIX)
+    book = Book(data if isinstance(data, dict) else {})
+    book.etag = etag
+    if data is None and state and isinstance(state.get("autosend"), dict):  # before the book had its own object
+        book.update(state["autosend"])
+    return book
+
+
+def save_book(manager, book: Book, changed: set[str]) -> None:
+    """Write the entries in `changed`; on a newer book, those entries go into it and the write is tried again."""
+    from ..storage.state import ConcurrentModificationError
+    if not changed:
+        return
+
+    def merge_into_stored() -> None:
+        fresh = load_book(manager)
+        fresh.update({cid: book[cid] for cid in changed if cid in book})
+        book.clear()
+        book.update(fresh)
+        book.etag = fresh.etag
+
+    for _ in range(4):
+        # read before there was a book: R2 has no "only if absent" for a put, so look whether another run wrote one since
+        if book.etag is None and manager.store.head(manager.key(BOOK_SUFFIX)) is not None:
+            merge_into_stored()
+            continue
+        try:
+            book.etag = manager.write_json(BOOK_SUFFIX, dict(book), compress=False, if_match=book.etag)
+            return
+        except ConcurrentModificationError:
+            merge_into_stored()
+    raise RuntimeError("the auto-send book kept changing; this run's entries were not saved")
+
+
+def has_work(manager, prefs: dict, now) -> bool:
+    """Is there anything for a send run: an announced application past its veto window, or a /sendto not yet handled?"""
+    book = load_book(manager)
+    due = any(e.get("status") == PENDING and (parse_datetime(e.get("send_after")) or now) <= now for e in book.values())
+    asked = any((book.get(cid) or {}).get("request_at") != req.get("at") for cid, req in (prefs.get("autosend_requests") or {}).items())
+    return due or asked
+
+
+def candidates(state: dict, prefs: dict, settings, now, descriptions, book: dict | None = None) -> tuple[list[tuple[str, dict, str]], Counter]:
     """(cid, record, address) for every job that may be prepared now, best score first."""
-    book = state.get("autosend") or {}
+    book = book if book is not None else (state.get("autosend") or {})
     counts = Counter()
     acted = set(prefs.get("hidden") or []) | set(prefs.get("applied") or {})
     recent = {_employer(e) for e in book.values() if e.get("status") in (SENT, PENDING)
@@ -233,11 +289,27 @@ def _announce(rec: dict, entry: dict, settings) -> tuple[str, dict | None]:
     return text, buttons
 
 
-def run(manager, state: dict, prefs: dict, settings, notifier, now, descriptions, renderer=None, smtp=None) -> Counter:
+def announce(manager, state, prefs, settings, notifier, now, descriptions, renderer=None) -> Counter:
+    """The scraper run's part: prepare and announce new applications. Nothing is sent here."""
+    return _run(manager, state, prefs, settings, notifier, now, descriptions, renderer, None, send=False, new=True)
+
+
+def send_due(manager, state, prefs, settings, notifier, now, descriptions, renderer=None, smtp=None) -> Counter:
+    """The send run's part: announced applications past their veto window, and the owner's /sendto requests."""
+    return _run(manager, state, prefs, settings, notifier, now, descriptions, renderer, smtp, send=True, new=False)
+
+
+def run(manager, state, prefs, settings, notifier, now, descriptions, renderer=None, smtp=None) -> Counter:
+    """Both parts in one go: what is due first, then what is new."""
+    return _run(manager, state, prefs, settings, notifier, now, descriptions, renderer, smtp, send=True, new=True)
+
+
+def _run(manager, state, prefs, settings, notifier, now, descriptions, renderer, smtp, *, send: bool, new: bool) -> Counter:
     counts = Counter()
     if not settings.auto_send or settings.dry_run:
         return counts
-    book = state.setdefault("autosend", {})
+    book = load_book(manager, state)
+    changed: set[str] = set()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         if not download_masters(manager, root):
@@ -255,77 +327,86 @@ def run(manager, state: dict, prefs: dict, settings, notifier, now, descriptions
             if notifier is not None:
                 notifier.send(text, reply_markup=buttons)
 
-        # 1. due applications
-        for cid, entry in book.items():
-            if entry.get("status") != PENDING or (parse_datetime(entry.get("send_after")) or now) > now:
-                continue
-            rec = state["jobs"].get(cid) or {}
-            why_not = ("you stopped it" if stop_requested(prefs, entry["code"]) else
-                       "sending is paused (/pause)" if settings.alerts_paused else
-                       "you applied to it or hid it" if cid in set(prefs.get("hidden") or []) | set(prefs.get("applied") or {}) else
-                       "the job is no longer listed or was found closed" if not rec or is_closed(rec) or not is_listed(rec, now) else None)
-            if why_not == "sending is paused (/pause)":
-                continue  # held, not dropped: it goes after /resume
-            if why_not:
-                entry.update(status=STOPPED if why_not == "you stopped it" else CANCELLED, reason=why_not, at=to_iso(now))
-                counts["autosend_" + entry["status"]] += 1
-                tell(f"✋ Not sent: {rec.get('title') or entry.get('title')} — {entry.get('company') or '?'} ({why_not}).")
-                continue
-            folder = _download_folder(manager, root, entry["code"])
-            try:
-                sent = SND.send(root, folder, entry["to"], now, **({"smtp": smtp} if smtp else {}))
-            except (SND.SendError, E.MasterError, OSError) as exc:
-                entry["attempts"] = int(entry.get("attempts") or 0) + 1
-                entry["reason"] = str(exc)[:300]
-                if entry["attempts"] >= MAX_ATTEMPTS or not isinstance(exc, SND.SendError) or "already sent" in str(exc) \
-                        or "needs review" in str(exc) or "changed after" in str(exc) or "documents give" in str(exc):
-                    entry.update(status=FAILED, at=to_iso(now))
-                    counts["autosend_failed"] += 1
-                    tell(f"⚠️ Not sent: {entry.get('title')} — {entry.get('company') or '?'}: {entry['reason']}")
-                continue
-            entry.update(status=SENT, at=to_iso(now), subject=sent["subject"], message_id=sent["message_id"])
-            manager.store.put_bytes(manager.key(f"{GENERATED_PREFIX}{entry['code']}/sent.json"), (folder / "sent.json").read_bytes())
-            counts["autosend_sent"] += 1
-            tell(f"📨 <b>Sent</b> to {entry['to']}: {sent['subject']}\nAttached: {', '.join(sent['attachments'])}. "
-                 f"Recorded as applied: /outcome {entry['code']} when you hear back.")
-            _record_applied(manager, cid, rec, entry, now)
-
-        # 2. the owner's own requests (/sendto): sent in this run, no veto window
-        if not settings.alerts_paused:
-            for cid, req in (prefs.get("autosend_requests") or {}).items():
-                if (book.get(cid) or {}).get("request_at") == req.get("at"):
-                    continue  # handled already
-                _send_requested(manager, root, state, book, cid, req, descriptions, settings, now, renderer, smtp, counts, tell)
-
-        # 3. new applications
-        if settings.alerts_paused:
-            return counts
-        chosen, found = candidates(state, prefs, settings, now, descriptions)
-        counts.update(found)
-        for cid, rec, to in chosen:
-            code = job_code(cid)
-            job = E.Job(title=rec.get("title") or "", company=rec.get("company") or "", location=rec.get("location_raw") or "",
-                        url=rec.get("url") or "", description=descriptions.get(cid), code=code)
-            try:
-                report = E.prepare(root, job, now, renderer)
-            except (E.MasterError, OSError) as exc:
-                log.warning("auto-send: documents not prepared for %s: %s", cid, type(exc).__name__)
-                counts["autosend_prepare_failed"] += 1
-                continue
-            folder = Path(report["folder"])
-            entry = {"code": code, "to": to, "title": job.title, "company": job.company, "at": to_iso(now),
-                     "language": next((d.get("language") for d in report["documents"] if d.get("language")), None)}
-            if report["status"] != "ready":
-                reasons = [f"{d['document']}: {d['reason']}" for d in report["documents"] if d["decision"] == E.REVIEW]
-                reasons += [f"the posting asks for {r['item']}" for r in report["posting_asks_for"]]
-                book[cid] = {**entry, "status": SKIPPED, "reason": "; ".join(reasons)[:400]}
-                counts["autosend_skipped"] += 1
-                continue
-            _upload_folder(manager, folder, code)
-            book[cid] = {**entry, "status": PENDING, "send_after": to_iso(now + timedelta(hours=settings.auto_send_delay_hours))}
-            counts["autosend_announced"] += 1
-            tell(*_announce(rec, book[cid], settings))
+        try:
+            if send:
+                _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, counts, tell)
+                if not settings.alerts_paused:  # the owner's own requests (/sendto): no veto window
+                    for cid, req in (prefs.get("autosend_requests") or {}).items():
+                        if (book.get(cid) or {}).get("request_at") == req.get("at"):
+                            continue  # handled already
+                        _send_requested(manager, root, state, book, cid, req, descriptions, settings, now, renderer, smtp, counts, tell)
+                        changed.add(cid)
+            if new and not settings.alerts_paused:
+                _announce_new(manager, root, state, prefs, settings, book, changed, now, descriptions, renderer, counts, tell)
+        finally:  # what was sent is recorded even when a later step fails: never sent twice
+            save_book(manager, book, changed)
     return counts
+
+
+def _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, counts, tell) -> None:
+    for cid, entry in book.items():
+        if entry.get("status") != PENDING or (parse_datetime(entry.get("send_after")) or now) > now:
+            continue
+        rec = state["jobs"].get(cid) or {}
+        why_not = ("you stopped it" if stop_requested(prefs, entry["code"]) else
+                   "sending is paused (/pause)" if settings.alerts_paused else
+                   "you applied to it or hid it" if cid in set(prefs.get("hidden") or []) | set(prefs.get("applied") or {}) else
+                   "the job is no longer listed or was found closed" if not rec or is_closed(rec) or not is_listed(rec, now) else None)
+        if why_not == "sending is paused (/pause)":
+            continue  # held, not dropped: it goes after /resume
+        changed.add(cid)
+        if why_not:
+            entry.update(status=STOPPED if why_not == "you stopped it" else CANCELLED, reason=why_not, at=to_iso(now))
+            counts["autosend_" + entry["status"]] += 1
+            tell(f"✋ Not sent: {rec.get('title') or entry.get('title')} — {entry.get('company') or '?'} ({why_not}).")
+            continue
+        folder = _download_folder(manager, root, entry["code"])
+        try:
+            sent = SND.send(root, folder, entry["to"], now, **({"smtp": smtp} if smtp else {}))
+        except (SND.SendError, E.MasterError, OSError) as exc:
+            entry["attempts"] = int(entry.get("attempts") or 0) + 1
+            entry["reason"] = str(exc)[:300]
+            if entry["attempts"] >= MAX_ATTEMPTS or not isinstance(exc, SND.SendError) or "already sent" in str(exc) \
+                    or "needs review" in str(exc) or "changed after" in str(exc) or "documents give" in str(exc):
+                entry.update(status=FAILED, at=to_iso(now))
+                counts["autosend_failed"] += 1
+                tell(f"⚠️ Not sent: {entry.get('title')} — {entry.get('company') or '?'}: {entry['reason']}")
+            continue
+        entry.update(status=SENT, at=to_iso(now), subject=sent["subject"], message_id=sent["message_id"])
+        manager.store.put_bytes(manager.key(f"{GENERATED_PREFIX}{entry['code']}/sent.json"), (folder / "sent.json").read_bytes())
+        counts["autosend_sent"] += 1
+        tell(f"📨 <b>Sent</b> to {entry['to']}: {sent['subject']}\nAttached: {', '.join(sent['attachments'])}. "
+             f"Recorded as applied: /outcome {entry['code']} when you hear back.")
+        _record_applied(manager, cid, rec, entry, now)
+
+
+def _announce_new(manager, root, state, prefs, settings, book, changed, now, descriptions, renderer, counts, tell) -> None:
+    chosen, found = candidates(state, prefs, settings, now, descriptions, book)
+    counts.update(found)
+    for cid, rec, to in chosen:
+        code = job_code(cid)
+        job = E.Job(title=rec.get("title") or "", company=rec.get("company") or "", location=rec.get("location_raw") or "",
+                    url=rec.get("url") or "", description=descriptions.get(cid), code=code)
+        try:
+            report = E.prepare(root, job, now, renderer)
+        except (E.MasterError, OSError) as exc:
+            log.warning("auto-send: documents not prepared for %s: %s", cid, type(exc).__name__)
+            counts["autosend_prepare_failed"] += 1
+            continue
+        folder = Path(report["folder"])
+        entry = {"code": code, "to": to, "title": job.title, "company": job.company, "at": to_iso(now),
+                 "language": next((d.get("language") for d in report["documents"] if d.get("language")), None)}
+        changed.add(cid)
+        if report["status"] != "ready":
+            reasons = [f"{d['document']}: {d['reason']}" for d in report["documents"] if d["decision"] == E.REVIEW]
+            reasons += [f"the posting asks for {r['item']}" for r in report["posting_asks_for"]]
+            book[cid] = {**entry, "status": SKIPPED, "reason": "; ".join(reasons)[:400]}
+            counts["autosend_skipped"] += 1
+            continue
+        _upload_folder(manager, folder, code)
+        book[cid] = {**entry, "status": PENDING, "send_after": to_iso(now + timedelta(hours=settings.auto_send_delay_hours))}
+        counts["autosend_announced"] += 1
+        tell(*_announce(rec, book[cid], settings))
 
 
 def _send_requested(manager, root, state, book, cid, req, descriptions, settings, now, renderer, smtp, counts, tell) -> None:
@@ -392,14 +473,3 @@ def _record_applied(manager, cid: str, rec: dict, entry: dict, now) -> None:
             return
         except Exception as exc:  # a tap at the same moment: once more on the fresh copy, then leave it to the owner
             log.info("auto-send: applied not recorded yet (%s)", type(exc).__name__)
-
-
-def book_lines(state: dict, limit: int = 10) -> list[str]:
-    """For /status: the latest auto-send entries."""
-    rows = sorted((state.get("autosend") or {}).values(), key=lambda e: e.get("at") or "", reverse=True)[:limit]
-    return [f"{e['status']}: {e.get('title')} — {e.get('company') or '?'}" + (f" ({e['reason']})" if e.get("reason") else "")
-            for e in rows]
-
-
-def fold_company(name: str) -> str:  # kept for callers that compare employers by hand
-    return fold(normalize_company(name or ""))

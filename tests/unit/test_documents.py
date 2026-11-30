@@ -640,7 +640,7 @@ def test_an_application_is_announced_then_sent_after_the_veto_window(cloud):
     counts, notifier = autosend_run(manager, settings, state, texts, NOW)
     code = job_code("ft:1")
     assert counts["autosend_announced"] == 1 and FakeSMTP.sent == []
-    entry = state["autosend"]["ft:1"]
+    entry = AS.load_book(manager)["ft:1"]
     assert entry["status"] == "pending" and entry["to"] == "rh@bureau.example" and entry["language"] == "fr"
     assert entry["send_after"] == to_iso(NOW + timedelta(hours=3))
     text, buttons = notifier.messages[0]
@@ -648,9 +648,9 @@ def test_an_application_is_announced_then_sent_after_the_veto_window(cloud):
     assert buttons == {"inline_keyboard": [[{"text": "✋ Stop sending", "callback_data": f"s|{code}"}]]}
     assert manager.store.list_keys(f"applications/generated/{code}/")  # the documents wait in the bucket
     counts, _ = autosend_run(manager, settings, state, texts, NOW + timedelta(hours=2))  # still inside the window
-    assert FakeSMTP.sent == [] and state["autosend"]["ft:1"]["status"] == "pending"
+    assert FakeSMTP.sent == [] and AS.load_book(manager)["ft:1"]["status"] == "pending"
     counts, notifier = autosend_run(manager, settings, state, texts, NOW + timedelta(hours=3, minutes=5))
-    assert counts["autosend_sent"] == 1 and state["autosend"]["ft:1"]["status"] == "sent"
+    assert counts["autosend_sent"] == 1 and AS.load_book(manager)["ft:1"]["status"] == "sent"
     msg = FakeSMTP.sent[0]
     assert msg["To"] == "rh@bureau.example" and msg["Subject"] == "Candidature – Technicien SIG / Jane Doe"
     assert "Sent" in notifier.messages[0][0]
@@ -666,22 +666,22 @@ def test_a_stop_a_hide_or_a_pause_keeps_the_application_from_going(cloud):
                       "ft:3": high_job("ft:3", company="Troisième Bureau")}}
     texts = {cid: FRENCH_POSTING + APPLY_TO.replace("rh@", f"rh{cid[-1]}@") for cid in state["jobs"]}
     autosend_run(manager, settings, state, texts, NOW)
-    assert {e["status"] for e in state["autosend"].values()} == {"pending"}
+    assert {e["status"] for e in AS.load_book(manager).values()} == {"pending"}
     prefs = {"autosend_stop": {job_code("ft:1"): to_iso(NOW)}, "hidden": ["ft:2"], "applied": {}}
     later = NOW + timedelta(hours=4)
     counts, notifier = autosend_run(manager, settings, state, texts, later, prefs)
-    assert state["autosend"]["ft:1"]["status"] == "stopped" and state["autosend"]["ft:2"]["status"] == "cancelled"
-    assert state["autosend"]["ft:3"]["status"] == "sent" and len(FakeSMTP.sent) == 1
+    assert AS.load_book(manager)["ft:1"]["status"] == "stopped" and AS.load_book(manager)["ft:2"]["status"] == "cancelled"
+    assert AS.load_book(manager)["ft:3"]["status"] == "sent" and len(FakeSMTP.sent) == 1
     assert sum("Not sent" in t for t, _ in notifier.messages) == 2
     state["jobs"]["ft:4"] = high_job("ft:4", company="Quatrième Bureau")
     texts["ft:4"] = FRENCH_POSTING + APPLY_TO.replace("rh@", "rh4@")
     autosend_run(manager, settings, state, texts, later)
     settings.alerts_paused = True
     counts, notifier = autosend_run(manager, settings, state, texts, later + timedelta(hours=4))
-    assert state["autosend"]["ft:4"]["status"] == "pending" and notifier.messages == []  # held while paused, not dropped
+    assert AS.load_book(manager)["ft:4"]["status"] == "pending" and notifier.messages == []  # held while paused, not dropped
     settings.alerts_paused = False
     autosend_run(manager, settings, state, texts, later + timedelta(hours=5))
-    assert state["autosend"]["ft:4"]["status"] == "sent"
+    assert AS.load_book(manager)["ft:4"]["status"] == "sent"
 
 
 def test_only_ready_high_matches_with_one_address_and_one_application_per_employer(cloud):
@@ -698,13 +698,13 @@ def test_only_ready_high_matches_with_one_address_and_one_application_per_employ
              "b:1": GERMAN_POSTING + " Bewerbung an jobs@netz.example", "c:1": FRENCH_POSTING + " rh@possible.example",
              "d:1": FRENCH_POSTING + " rh@quiet.example", "e:1": FRENCH_POSTING}
     counts, notifier = autosend_run(manager, settings, state, texts, NOW)
-    book = state["autosend"]
+    book = AS.load_book(manager)
     assert set(book) == {"a:1", "b:1"} and book["a:1"]["status"] == "pending"
     assert book["b:1"]["status"] == "skipped" and "never translated" in book["b:1"]["reason"]
     assert counts["autosend_employer_recent"] == 1 and counts["autosend_no_address"] == 1
     assert len(notifier.messages) == 1  # only the application that will really go out is announced
     autosend_run(manager, settings, state, texts, NOW + timedelta(hours=1))
-    assert set(state["autosend"]) == {"a:1", "b:1"}  # a skipped job is not tried again
+    assert set(AS.load_book(manager)) == {"a:1", "b:1"}  # a skipped job is not tried again
 
 
 def test_without_masters_in_the_bucket_nothing_happens(send_root, tmp_path, monkeypatch):
@@ -757,7 +757,7 @@ def test_a_requested_application_goes_out_in_the_next_run_without_the_veto(cloud
     counts, notifier = autosend_run(manager, settings, state, texts, NOW, prefs)
     assert counts["autosend_sent"] == 1 and len(FakeSMTP.sent) == 1
     assert FakeSMTP.sent[0]["To"] == "hr@bureau.example, boss@bureau.example"  # one e-mail to every address given
-    entry = state["autosend"]["ft:1"]
+    entry = AS.load_book(manager)["ft:1"]
     assert entry["status"] == "sent" and entry["requested"] and entry["request_at"] == to_iso(NOW)
     assert "Sent" in notifier.messages[0][0]
     autosend_run(manager, settings, state, texts, NOW + timedelta(hours=1), prefs)
@@ -770,10 +770,10 @@ def test_a_request_that_needs_review_is_reported_not_sent_and_a_pause_holds_it(c
     req = {"autosend_requests": {"b:1": {"code": job_code("b:1"), "to": ["hr@netz.example"], "at": to_iso(NOW)}}}
     settings.alerts_paused = True
     autosend_run(manager, settings, state, {"b:1": GERMAN_POSTING}, NOW, req)
-    assert "autosend" not in state or "b:1" not in state["autosend"]  # held while paused
+    assert "b:1" not in AS.load_book(manager)  # held while paused
     settings.alerts_paused = False
     counts, notifier = autosend_run(manager, settings, state, {"b:1": GERMAN_POSTING}, NOW, req)
-    assert state["autosend"]["b:1"]["status"] == "skipped" and FakeSMTP.sent == []
+    assert AS.load_book(manager)["b:1"]["status"] == "skipped" and FakeSMTP.sent == []
     assert "It needs you" in notifier.messages[0][0] and "never translated" in notifier.messages[0][0]
 
 
@@ -847,3 +847,88 @@ def test_a_title_that_fits_several_jobs_lists_them_and_queues_none():
     assert parse_titles("send Senior GIS Analyst to hr@x.example", proc)[0] == ["d:1"]  # the exact title decides
     assert parse_titles(f"send {job_code('c:2')} to hr@x.example", proc)[0] == ["c:2"]  # a code always works
     assert "no current match" in parse_titles("send Hydrographer to hr@x.example", proc)[1][0]
+
+
+# ------------------------------------------------------------------------------------------------ the separate send run
+def test_the_scraper_run_announces_and_only_the_send_run_sends(cloud):
+    from geojobbot.core.prefs import load_prefs
+    manager, settings = cloud
+    state = {"jobs": {"ft:1": high_job("ft:1")}}
+    texts = {"ft:1": FRENCH_POSTING + APPLY_TO}
+    counts = AS.announce(manager, state, load_prefs(manager), settings, FakeNotifier(), NOW, texts, renderer=FakeRenderer())
+    assert counts["autosend_announced"] == 1 and "autosend" not in state  # the book has its own object, not the state
+    later = NOW + timedelta(hours=4)
+    AS.announce(manager, state, load_prefs(manager), settings, FakeNotifier(), later, texts, renderer=FakeRenderer())
+    assert FakeSMTP.sent == []  # a scraper run never sends, even past the window
+    assert AS.has_work(manager, {}, later) and not AS.has_work(manager, {}, NOW + timedelta(hours=1))
+    counts = AS.send_due(manager, state, load_prefs(manager), settings, FakeNotifier(), later, texts, renderer=FakeRenderer(), smtp=FakeSMTP)
+    assert counts["autosend_sent"] == 1 and len(FakeSMTP.sent) == 1
+    assert not AS.has_work(manager, {}, later)
+
+
+def test_a_sendto_request_is_work_for_the_send_run_until_it_is_handled(cloud):
+    from geojobbot.core.prefs import load_prefs, save_prefs
+    manager, settings = cloud
+    state = {"jobs": {"ft:1": high_job("ft:1", notified=False)}}
+    prefs = load_prefs(manager)
+    prefs["autosend_requests"] = {"ft:1": {"code": job_code("ft:1"), "to": ["hr@bureau.example"], "at": to_iso(NOW)}}
+    save_prefs(manager, prefs)
+    assert AS.has_work(manager, load_prefs(manager), NOW)
+    AS.send_due(manager, state, load_prefs(manager), settings, FakeNotifier(), NOW, {"ft:1": FRENCH_POSTING},
+                renderer=FakeRenderer(), smtp=FakeSMTP)
+    assert len(FakeSMTP.sent) == 1 and not AS.has_work(manager, load_prefs(manager), NOW)
+
+
+def test_two_runs_writing_the_book_at_once_lose_nothing(cloud):
+    manager, _ = cloud
+    mine, theirs = AS.load_book(manager), AS.load_book(manager)
+    theirs["b:1"] = {"status": "pending", "code": "bbbbb"}
+    AS.save_book(manager, theirs, {"b:1"})                    # the scraper announced meanwhile
+    mine["a:1"] = {"status": "sent", "code": "aaaaa"}
+    AS.save_book(manager, mine, {"a:1"})                      # the send run's write finds a newer book and merges
+    assert set(AS.load_book(manager)) == {"a:1", "b:1"}
+
+
+def test_the_book_starts_from_the_one_kept_in_the_state_before():
+    from geojobbot.storage.base import LocalStore
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        manager = StateManager(LocalStore(tmp), "")
+        old = {"autosend": {"x:1": {"status": "sent", "to": "hr@x.example"}}}
+        assert AS.load_book(manager, old) == old["autosend"]   # nothing stored yet: the state's book
+        AS.save_book(manager, AS.load_book(manager, old), {"x:1"})
+        assert AS.load_book(manager, {"autosend": {}}) == old["autosend"]  # from then on, the stored one
+
+
+def test_send_due_check_says_whether_a_send_run_has_work(cloud, monkeypatch, capsys):
+    from geojobbot import main as M
+    manager, _ = cloud
+    monkeypatch.setattr(M, "build_store", lambda settings: manager.store)
+    monkeypatch.setenv("AUTO_SEND", "true")
+    assert M.main(["send-due", "--check"]) == 3 and "nothing to send" in capsys.readouterr().out
+    book = AS.load_book(manager)
+    book["ft:1"] = {"status": "pending", "code": "abcde", "send_after": to_iso(NOW)}
+    AS.save_book(manager, book, {"ft:1"})
+    assert M.main(["send-due", "--check"]) == 0
+    monkeypatch.setenv("AUTO_SEND", "false")
+    assert M.main(["send-due", "--check"]) == 3  # switched off: never work
+
+
+def test_sendto_starts_the_send_run_not_a_scrape(monkeypatch):
+    from test_commands import job as stored_job
+    from test_commands import setup
+    proc, _, _, _ = setup([], [stored_job("a:1", "GIS Engineer", company="Acme", last_seen=to_iso(NOW))])
+    proc.now, proc.settings.auto_send = NOW, True
+    calls = []
+
+    class Session:
+        def post(self, url, **kw):
+            calls.append(url)
+            return type("R", (), {"status_code": 204})()
+
+    proc.session = Session()
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    reply = proc.cmd_sendto(f"{job_code('a:1')} hr@acme.example")[0]
+    assert calls == ["https://api.github.com/repos/o/r/actions/workflows/send.yml/dispatches"]
+    assert "Send run started" in reply

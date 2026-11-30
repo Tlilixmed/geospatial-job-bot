@@ -1,0 +1,66 @@
+name: Send applications
+
+# The send run: automatic applications past their veto window, and the owner's /sendto requests
+# (geojobbot/documents/autosend.py, send_due). A few minutes long, separate from the scraper, so a /sendto never waits
+# for a scrape to end. The scraper run only announces. /sendto starts this workflow at once; the schedule picks up the
+# announced applications whose 3-hour window has passed.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7,27,47 * * * *"
+
+# one send run at a time: the "never twice" checks read what the previous run wrote
+concurrency:
+  group: send-applications
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    if: ${{ vars.AUTO_SEND == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+      REQUIRE_R2: "true"
+      AUTO_SEND: ${{ vars.AUTO_SEND }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+
+      - name: Anything to send?
+        id: work
+        run: |
+          set +e
+          python -m geojobbot send-due --check
+          code=$?
+          if [ "$code" -eq 0 ]; then echo "work=true" >> "$GITHUB_OUTPUT"
+          elif [ "$code" -eq 3 ]; then echo "work=false" >> "$GITHUB_OUTPUT"
+          else exit "$code"; fi
+
+      - name: Fonts and PDF tools
+        if: steps.work.outputs.work == 'true'
+        # Carlito and Liberation Sans have the metrics of Calibri and Arial: the CV and letter keep their layout
+        run: sudo apt-get install -y -qq fonts-crosextra-carlito fonts-liberation poppler-utils > /dev/null
+
+      - name: Send
+        if: steps.work.outputs.work == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_WEBHOOK: ${{ vars.TELEGRAM_WEBHOOK }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_NAME: ${{ secrets.SMTP_NAME }}
+        run: python -m geojobbot send-due

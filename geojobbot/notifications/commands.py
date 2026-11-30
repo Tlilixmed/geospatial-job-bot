@@ -375,7 +375,8 @@ class CommandProcessor:
             if problems:  # what went wrong first: that is what the owner has to fix
                 return ["Nothing queued.\n" + "\n".join(f"• {_esc(p)}" for p in problems) + "\n\n" + usage]
             return ["Usage: " + usage]
-        book = self.state.get("autosend") or {}
+        from ..documents.autosend import load_book
+        book = load_book(self.manager, self.state)
         lines = []
         for req in requests:
             done = book.get(req["cid"]) or {}
@@ -395,14 +396,14 @@ class CommandProcessor:
         elif not self.settings.auto_send:
             tail.append("⚠️ AUTO_SEND is off, so nothing is sent until it is switched on.")
         else:
-            started = self.cmd_run("")[0] if not self.in_scraper_run else "▶️ This run sends them at its end."
-            tail.append(started.replace("Matches arrive in a few minutes.", "They go out at the end of that run (about 45 minutes)."))
+            tail.append(self._start_send_run())
         return ["\n".join([head, *lines] + ([""] + tail if tail else []))]
 
     def cmd_stopsend(self, arg: str) -> list[str]:
         """/stopsend code: the automatic application announced for this job is not sent (✋ in the announcement)."""
+        from ..documents.autosend import load_book
         code = arg.strip().lower().split(" ")[0]
-        entry = next((e for e in (self.state.get("autosend") or {}).values() if e.get("code") == code), None)
+        entry = next((e for e in load_book(self.manager, self.state).values() if e.get("code") == code), None)
         if not code or entry is None:
             return ["Usage: /stopsend code — the code in the \"Application ready to send\" message."]
         if entry.get("status") != "pending":
@@ -1109,6 +1110,18 @@ class CommandProcessor:
     def cmd_weekly(self, arg: str) -> list[str]:
         return [format_weekly(self.state, self.prefs, self.settings, self.now)
                 or "Nothing to summarise yet: no alerts, applications or open High matches."]
+
+    def _start_send_run(self) -> str:
+        """The send run (.github/workflows/send.yml): a few minutes, whatever the scraper is doing."""
+        repo, token = os.environ.get("GITHUB_REPOSITORY"), os.environ.get("GITHUB_TOKEN")
+        if not (repo and token):
+            return "The send run picks them up within about 20 minutes."
+        response = self.session.post(
+            f"https://api.github.com/repos/{repo}/actions/workflows/send.yml/dispatches", json={"ref": "main"},
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}, timeout=20)
+        if response.status_code in (201, 204):
+            return "🚀 Send run started: they go out in a few minutes."
+        return f"The send run could not be started (HTTP {response.status_code}); the next one, within about 20 minutes, sends them."
 
     def cmd_run(self, arg: str) -> list[str]:
         if self.in_scraper_run:

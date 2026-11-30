@@ -323,11 +323,15 @@ python -m geojobbot send <generated folder> --to hr@employer.example [--test] [-
   on, still open, whose posting gives **exactly one address** to apply to (most postings use a form: those stay yours), and
   whose employer received nothing from the bot in 60 days (`AUTO_SEND_EMPLOYER_DAYS`). It prepares the documents as
   above; a *ready* application is announced in Telegram with its send time and a **✋ Stop sending** button (or
-  `/stopsend code`), and the first run after `AUTO_SEND_DELAY_HOURS` (default 3) sends it, unless you stopped it, hid it,
+  `/stopsend code`), and the first **send run** after `AUTO_SEND_DELAY_HOURS` (default 3) sends it, unless you stopped it, hid it,
   applied to it, `/pause`d (held, not dropped), or the job closed. A sent application is recorded as applied (`/outcome`
   works on it). An application that needs review is recorded as skipped with its reason, never retried. No daily cap.
   When a posting gives no address, `/sendto code hr@firm.com` gives one: the same documents and checks, sent by the
-  run the command starts, to every address on the line in one e-mail.
+  send run the command starts, to every address on the line in one e-mail.
+  **Two runs.** The scraper run only announces. Sending is `.github/workflows/send.yml` (`python -m geojobbot send-due`):
+  a few minutes long, started at once by `/sendto` and every 20 minutes by schedule for announcements past their window,
+  one at a time so nothing goes twice. It does nothing, quickly, when there is nothing to send. What was announced and
+  sent is kept in `state/autosend.json`, apart from the state, written with a version check by both runs.
   Setup: `python -m geojobbot documents upload` puts the masters into the bucket (`applications/master/`, private; keys
   read from `applications/.r2.env`), GitHub secrets `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_NAME`, then the
   repository variable `AUTO_SEND=true` (the workflow installs Carlito and Liberation fonts, metric twins of Calibri and
