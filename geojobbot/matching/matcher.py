@@ -449,7 +449,8 @@ def skill_points(skills: list[TermHit], have, cap: int, stack: int = 0, describe
 def _requirement_res():
     languages = {name: [re.compile(p.replace("{lang}", names)) for p in P.LANGUAGE_REQUIRED] for name, names in P.LANGUAGE_NAMES.items()}
     return (languages, re.compile(P.REQUIREMENT_WAIVED), [re.compile(p) for p in P.LICENCE_REQUIRED],
-            [(title, _phrase_regex(title)) for title in P.LICENCE_TITLES], [re.compile(p) for p in P.DOCTORATE_REQUIRED],
+            [(title, _phrase_regex(title)) for title in P.LICENCE_TITLES] + [(p, re.compile(p)) for p in P.LICENCE_TITLE_PATTERNS],
+            [re.compile(p) for p in P.DOCTORATE_REQUIRED],
             re.compile(P.DOCTORATE_ALTERNATIVE))
 
 
@@ -567,7 +568,9 @@ def score_job(title: str, description: str, location: dict, cfg: P.MatchConfig |
     _, lift_rx, lift_not_rx, developer_rx = _level_res()
     # a generic title over geospatial work in the candidate's own tools: the body speaks for the title
     lifted = (kind == "generic" and has_description and len(families) >= P.MIN_GEO_SIGNALS
-              and tech_points >= P.BODY_LIFT_MIN_SKILL_POINTS and domain_points + resp_points >= P.BODY_LIFT_MIN_WORK_POINTS
+              and tech_points >= P.BODY_LIFT_MIN_SKILL_POINTS
+              and domain_points + resp_points >= (P.BODY_LIFT_MIN_WORK_POINTS_FULL if tech_points >= P.BODY_LIFT_FULL_SKILL_POINTS
+                                                  else P.BODY_LIFT_MIN_WORK_POINTS)
               and bool(lift_rx.search(folded_title)) and not lift_not_rx.search(folded_title))
     if lifted:
         title_points = P.BODY_LIFT_TITLE_POINTS

@@ -108,6 +108,8 @@ class JobRecord:
     sponsor: list = field(default_factory=list)  # official visa-sponsor registers the employer appears on
     ai: dict = field(default_factory=dict)  # Workers AI second opinion: fit, summary, concerns, requirements, veto
     deadline: str | None = None  # application deadline read from the description (ISO date)
+    # what the scorer says about an accepted job besides its score: {"category", "confidence", "eligibility"} (core/jobs.py)
+    labels: dict = field(default_factory=dict)
     deadline_reminded: bool = False
     rules: int = 0  # SCORER_VERSION the score was computed with (core/jobs.py)
     skill_fit: list = field(default_factory=list)  # [skills the candidate has, skills the posting names]

@@ -196,3 +196,30 @@ def test_confidence_says_how_much_there_was_to_read():
     assert M.score_job("GIS Analyst", "", {}).confidence == "low"                    # a title and nothing else
     assert M.score_job("GIS Analyst", "Work with maps." + FILL, {}).confidence == "medium"  # a clear title, a thin posting
     assert M.score_job("Surveyor", "Land surveying with GNSS and total stations." + FILL, {}).confidence == "low"  # a weak title
+
+
+@pytest.mark.parametrize("title, sentence, required", [
+    # found by the hold-out set: the licence carried in the title, or stated as a registration
+    ("Geomatics Engineer, P.Eng.", "Oversee GIS analysts and review adjustments.", True),
+    ("Project Surveyor (RPLS)", "Lead boundary and topographic surveys.", True),
+    ("Géomètre-Expert (H/F)", "Vous pilotez l'activité foncière de l'agence.", True),
+    ("Geomatics Engineer", "Registered and in good standing as a Professional Engineer (P.Eng.) with APEGA.", True),
+    ("Géomètre", "Inscription au tableau de l'Ordre des Géomètres-Experts obligatoire.", True),
+    ("Technicien géomètre (H/F) - cabinet de géomètres-experts", "Levés topographiques et dessin sous AutoCAD.", False),
+    ("Geomatics Engineer", "You will work with our Professional Engineers on pipeline surveys.", False),
+    ("GIS Analyst", "Registered as a user of the corporate GIS portal.", False),
+])
+def test_a_licence_in_the_title_or_stated_as_a_registration_is_read(title, sentence, required):
+    assert M.licence_required(title, sentence) is required
+
+
+def test_a_full_match_on_the_candidates_tools_needs_less_description_of_the_work():
+    records = ("Capture and maintain the digital record of our physical network (ducts, chambers, poles, cables) in GE Smallworld. "
+               "Compare AutoCAD design drawings against what was built. Experience editing spatial network data in Smallworld, "
+               "ArcGIS, QGIS or a similar platform." + FILL)
+    lifted = M.score_job("Data Technician - Network Records", records, {})
+    assert lifted.breakdown["tech"] >= 22 and lifted.breakdown["title"] == 28 and lifted.tier != "rejected"
+    # the same thin description with only part of the tools matched is not enough
+    partial = M.score_job("Data Technician", "Maintain records in QGIS and Intergraph G/Technology, Oracle Spatial and Bentley OpenUtilities. "
+                          "Telecom network data." + FILL, {})
+    assert partial.breakdown["title"] <= 12

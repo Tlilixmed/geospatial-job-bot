@@ -62,6 +62,8 @@ def _entry(cid: str, rec: dict, skills: list[str] | None = None, settings=None) 
             entry["visa"]["d"] = visa.detail_lines(rec)
     if (rec.get("learned") or {}).get("adj"):
         entry["learned"] = rec["learned"]
+    if rec.get("labels"):
+        entry["lb"] = rec["labels"]
     return entry
 
 

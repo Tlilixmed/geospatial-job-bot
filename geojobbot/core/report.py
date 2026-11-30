@@ -95,6 +95,7 @@ def build_summary(report: dict) -> str:
         f"  Sent: {c.get('alerts_sent', 0)} job(s) in {c.get('messages_sent', 0)} message(s)",
         f"  Failed: {c.get('alerts_failed', 0)}",
         f"  Blocked (stale posting): {c.get('blocked_stale', 0)}",
+        f"  Held back (posting found closed): {c.get('held_closed', 0)} of {c.get('liveness_checked', 0)} asked",
         f"  Deferred (per-run cap): {c.get('deferred_by_cap', 0)}",
         f"  Muted / hidden or applied / held while paused: {c.get('muted', 0)} / {c.get('hidden', 0)} / {c.get('paused', 0)}",
         f"  Held back, hard visa route (still in /jobs): {c.get('held_hard_route', 0)}",

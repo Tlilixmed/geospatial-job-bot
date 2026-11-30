@@ -76,7 +76,9 @@ def decisions_note(prefs: dict | None, limit: int = 6) -> str:
     if not prefs:
         return ""
     applied = sorted((prefs.get("applied") or {}).values(), key=lambda a: a.get("at") or "", reverse=True)[:limit]
-    hidden = sorted((prefs.get("hidden_info") or {}).values(), key=lambda a: a.get("at") or "", reverse=True)[:limit]
+    # a job hidden for where it is or for its level was a good fit in itself: only the others calibrate "a poor fit"
+    dismissed = [a for a in (prefs.get("hidden_info") or {}).values() if a.get("reason") not in ("location", "level")]
+    hidden = sorted(dismissed, key=lambda a: a.get("at") or "", reverse=True)[:limit]
     name = lambda a: " at ".join(x for x in (_short(a.get("title"), 60), _short(a.get("company"), 40)) if x)  # noqa: E731
     parts = []
     if applied:

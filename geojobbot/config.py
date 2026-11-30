@@ -218,6 +218,7 @@ class Settings:
             home_countries=self.home_countries,
             my_skills=self.my_skills,
             my_years=self.my_experience_years,
+            languages=self.my_languages,
         )
 
     def secrets(self) -> list[str]:

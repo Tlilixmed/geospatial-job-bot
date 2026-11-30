@@ -232,7 +232,7 @@ class Pipeline:
             return self._fatal(report, f"storage configuration: {exc}", started)
         report["storage"]["backend"] = store.name
         manager = StateManager(store, settings.state_prefix, backups_keep=settings.state_backups_keep,
-                               allow_reset=settings.allow_state_reset)
+                               allow_reset=settings.allow_state_reset, allow_shrink=settings.allow_state_shrink)
         try:
             state = manager.load()
         except (StorageError, StateCorruptError) as exc:

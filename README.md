@@ -68,13 +68,19 @@ Invalid configured slugs are listed prominently in the run summary and GitHub st
 
 | Category | Max | Evidence |
 |---|---|---|
-| Title | 40 | direct role 40 · adjacent role 34 · geospatial title 34 · geo term only 28 · generic title 12 |
+| Title | 40 | direct role 40 · adjacent role 34 · geospatial title 34 · geo term only 28 · generic title over geospatial work 28 · generic title 12 |
 | Technical skills | 25 | **your** skills among those the posting names (`MY_SKILLS` or `/skills`; the built-in list is the one in `config/profile.toml`), scaled by how much of the posting's list they cover: a posting naming 13 tools of which you have 6 scores on those 6, weighed against the 7 you lack, a missing *required* skill counting more than a missing *nice to have*. Digests show it as "🧰 6/13 skills" |
 | Domain | 20 | GIS, geomatics, cartography, surveying, cadastral, land/mineral tenure, LiDAR, point clouds, photogrammetry, remote sensing, UAV, utility mapping, telecom/fiber, electric distribution… |
-| Responsibilities | 10 | digitizing, georeferencing, map production, QA/QC, coordinate systems, field data collection… |
+| Responsibilities | 10 | digitizing, georeferencing, map production, QA/QC, coordinate systems, field data collection, tenure and claim analysis, geodatabase design, GIS automation, CAD/GIS conversion, DTM/DSM, photogrammetric production, network data maintenance… |
 | Location | 5 | remote scope / preferred locations |
 
 - **Tiers.** ≥70 is *High*, ≥55 is *Possible*, anything lower is rejected.
+- **Generic title over geospatial work.** "Exploration Data Analyst", "Network Data Technician", "Asset Information Analyst": a support-role title (analyst, technician, specialist, officer, administrator, coordinator) earns 28 instead of 12 when the posting names your own tools (skills part ≥15) and describes geospatial work (domain and tasks ≥12, or ≥6 when the tools are almost all yours, skills ≥22). Engineer, developer, scientist, consultant and manager titles are left out: there GIS is usually an input to another profession. `/why` says "Geospatial work under a generic title" and the confidence is low.
+- **Skills by level.** Each skill in `config/profile.toml` counts by its level: professional in full, project 0.85, working 0.7, first experience 0.4, the rest as missing. A name added with `/skills` counts in full.
+- **Requirements no skill makes up for.** A required language you do not speak (`MY_LANGUAGES`; "fluent German (C1) is required", "Maîtrise de l'allemand indispensable") rejects with `LANGUAGE_REQUIRED`; a licence to practise (Professional Land Surveyor, P.Eng., géomètre-expert, in the text or the title) with `LICENCE_REQUIRED`; a doctorate with no other way in with `DEGREE_REQUIRED`. "Is a plus", "preferred", "or equivalent", "master's or PhD" and "under the direction of a licensed surveyor" do not count. Golden rows in `tests/unit/test_requirements.py`.
+- **Level in the title.** When a posting states no number of years, "Senior" costs 8 points and "Principal" or "Staff" 20 (none from five years of experience on). "Lead" costs nothing. With a number, the years rule below decides alone.
+- **Developer titles.** "GIS Developer" is a direct role, but a developer title over three or more general software tools you lack (C#, .NET, Angular, Kubernetes…) is a software job and the title earns at most 20.
+- **Kind of job, confidence, eligibility.** Each accepted job carries a kind (Mining & land GIS, LiDAR & 3D data, Photogrammetry & remote sensing, Utility & network GIS, Surveying & CAD, GIS automation & data, Web GIS, GIS & cartography), a confidence (high, medium, low: how much the posting gave the rules to read) and an eligibility line ("remote in Europe · right to work not stated · relocation help offered"). `/why` shows them.
 - **Years of experience.** The smallest number of years a posting asks for, read only from sentences about experience ("an average of 15 years of expertise", "CDD de 3 ans" or an employer's own record such as "fort de 20 ans d'expérience" do not count), is compared with `MY_EXPERIENCE_YEARS` (default 3): two or three years more cost 5 or 10 points, four more cost 15, five or more reject the job (`EXPERIENCE_GAP`).
 - **Temporary work.** A temp-agency mission ("contrat en intérim de 2 mois"), a season or a contract of six months or less loses 15 points, because it cannot carry a work permit. A posting that also says CDI or permanent keeps its points. `/why` shows it as "temporary work".
 - **Your skills list decides the skills part.** If you know SQL or PostGIS, the two skills postings ask for most often, add them with `/skills add SQL PostGIS`: until then a posting that requires them counts them as missing.
@@ -89,10 +95,11 @@ Invalid configured slugs are listed prominently in the run summary and GitHub st
 - **Sponsorship.** A posting that offers visa sponsorship gets the full location score wherever it is.
 - **Internships.** Intern, co-op, trainee, apprentice, working-student titles and their French, German and Spanish forms (stagiaire, stage, PFE, alternance, Werkstudent, prácticas…) are rejected. `EXCLUDE_INTERNSHIPS=false` or `/interns on` brings them back.
 - **Work authorisation.** Postings that require an existing right to work, citizenship or permanent residency, a security clearance, or that state no visa sponsorship is offered (English and French wording) are rejected with `WORK_AUTHORIZATION_REQUIRED`, unless the job is in one of `HOME_COUNTRIES` (default `Tunisia`) or the posting says sponsorship is available, in which case "Visa sponsorship offered" appears in the evidence and the digest shows 🛂. Disable with `EXCLUDE_WORK_AUTH_REQUIRED=false`.
-- **Rejection codes:** `NO_RELEVANT_TITLE`, `NEGATIVE_TITLE`, `INSUFFICIENT_GEOSPATIAL_SIGNALS`, `LOW_TECHNICAL_RELEVANCE`, `LOCATION_MISMATCH`, `WORK_AUTHORIZATION_REQUIRED`, `EXPERIENCE_GAP`, `LOW_SCORE`.
+- **Remote for residents only.** A remote job open only to people living in one country ("must reside in the United States", "US-based candidates only") is rejected with `WORK_AUTHORIZATION_REQUIRED`. A remote job limited to a region ("Remote - Europe") stays reachable unless the posting restricts it that way. On-site postings are not read for this: "must reside in Canada within three months" is a move, not a restriction. A remote job limited to one country is judged by that country's visa rules; a country with no route in `config/visa_paths.toml` is named in `/why` instead of passing in silence.
+- **Rejection codes:** `NO_RELEVANT_TITLE`, `NEGATIVE_TITLE`, `INSUFFICIENT_GEOSPATIAL_SIGNALS`, `LOW_TECHNICAL_RELEVANCE`, `LOCATION_MISMATCH`, `WORK_AUTHORIZATION_REQUIRED`, `EXPERIENCE_GAP`, `LANGUAGE_REQUIRED`, `LICENCE_REQUIRED`, `DEGREE_REQUIRED`, `LOW_SCORE`.
 - **French postings.** Titles such as "Ingénieur SIG", "Géomaticien", "Topographe", "Cartographe" or "Chargé d'études SIG" and French skill and domain wording (télédétection, photogrammétrie, nuages de points, levés topographiques, "maîtrise de QGIS exigée"…) are recognised alongside English, so Tunisian, Maghreb and Québec sources score properly. Accents are folded before title matching.
 - **Customising.** Two files, kept apart. `config/profile.toml` describes you: each skill with a level (professional, project, working, developing, interest, unknown) and the evidence for it, your years of experience and languages. The scorer counts the first four levels as skills you have, and the AI review is told the levels in words, so a tool with first experience is not taken for a strength. `geojobbot/matching/profile.py` is the vocabulary that recognises a geospatial job: roles, tools, domains, negatives. A missing or malformed profile file stops the bot at start-up; it never scores against an empty profile.
-- **Measuring a change.** `python -m geojobbot evaluate` scores the labelled postings in `tests/eval/jobs.toml` (each graded 0 to 3 by hand) and reports precision, recall, the postings missed and wrongly alerted by name, and how often a better posting outranks a worse one. Add a posting before changing a rule, run it before and after. `tests/unit/test_evaluation.py` records which postings the rules get wrong today and fails when that list moves, in either direction. `--real` measures on the jobs you applied to and hid, where their text is still kept (it needs the bucket). The measure covers the rules only: the visa-route check, the sponsor registers and the AI review come after them.
+- **Measuring a change.** `python -m geojobbot evaluate` scores the labelled postings in `tests/eval/jobs.toml` (each graded 0 to 3 by hand) and reports precision, recall, the postings missed and wrongly alerted by name, and how often a better posting outranks a worse one. Add a posting before changing a rule, run it before and after. `tests/eval/holdout.toml` holds 40 postings written by an author who never saw the rules; its first, blind run is the honest measure (precision 90%, recall 94% on 2026-11-30, against 74% and 78% for the rules of the day before). `tests/unit/test_evaluation.py` records which postings the rules get wrong today and fails when that list moves, in either direction. `--real` measures on the jobs you applied to and hid, where their text is still kept (it needs the bucket). The measure covers the rules only: the visa-route check, the sponsor registers and the AI review come after them.
 
 ### AI second opinion (optional, free)
 
@@ -240,7 +247,8 @@ The bot answers messages from the configured chat only; every other chat is igno
 | `/sponsors [n]` | current matches with sponsorship evidence: the posting says so, or the employer is on an official register |
 | `/applied code`, `/applied` | mark as applied (never alerted again) · list applications with their status |
 | `/outcome code interview\|offer\|rejected\|withdrawn\|ghosted` | record what happened to an application (feeds the weekly summary and learning) |
-| `/hide code`, `/unhide code` | dismiss or restore a job |
+| `/hide code [location\|level\|field]`, `/unhide code` | dismiss or restore a job; the reason decides what learning takes from it (a location hide counts against the country only, a level hide against nothing) |
+| `/relevant code [off]` | mark a job as a good one without applying: a positive label, half an application's weight |
 | `/mute text`, `/unmute text`, `/muted` | silence a company or title word |
 | `/threshold 70 55` | High and Possible cut-offs (from the next run) |
 | `/locations Canada, Tunisia`, `/locations reset` | preferred locations |
@@ -275,8 +283,11 @@ state/index.json                            compact read model for the Cloudflar
 state/descriptions.json.gz                  descriptions of accepted jobs (6,000 characters each) for /pitch and late AI reviews
 reference/sponsors.json.gz                  official sponsor registers (UK, CA, NL, IE, DK), refreshed weekly
 inbox/<update_id>.json                      a Telegram message handed from the Worker to the commands workflow (deleted once read)
-state/backups/<timestamp>-<run>.json.gz     previous versions (STATE_BACKUPS_KEEP, default 20)
+state/backups/<timestamp>-<run>.json.gz     previous versions (STATE_BACKUPS_KEEP, default 20, plus the first of each of the last 14 days)
 state/conflicts/<run>.json.gz               state that could not be saved because another writer changed it
+state/shrunk/<run>.json.gz                  state that was not saved because it lost more than half of its jobs
+state/damaged/<timestamp>-<run>.json.gz     an unreadable state object, set aside when a backup replaced it
+<key>.damaged                               the damaged bytes of descriptions or sponsor registers, kept once
 runs/<YYYY-MM-DD>/<run>.json.gz             full run report + per-job match diagnostics (RUN_RETENTION_DAYS=90)
 runs/latest.json                            latest run summary
 raw/<YYYY-MM-DD>/<run>/<source>.jsonl.gz    raw normalised snapshots (RAW_RETENTION_DAYS=14)
@@ -508,7 +519,8 @@ In a dry run, alerts are printed rather than sent and no state is written, unles
 | `SOURCE_CONCURRENCY` | `6` | parallel backends |
 | `RUN_TIME_BUDGET_MINUTES` | `40` (`45` in the shipped workflow) | soft deadline; backends stop early and report PARTIAL, and earlier still by `AI_TIME_BUDGET_SECONDS` when the AI is on, so that it gets its time |
 | `DEFAULT_HOST_DELAY`, `HTTP_TIMEOUT` | `1.5`, `30` | politeness and timeouts |
-| `STATE_PREFIX`, `STATE_BACKUPS_KEEP`, `ALLOW_STATE_RESET` | empty, `20`, `false` | state storage |
+| `STATE_PREFIX`, `STATE_BACKUPS_KEEP`, `ALLOW_STATE_RESET`, `ALLOW_STATE_SHRINK` | empty, `20`, `false`, `false` | state storage; `ALLOW_STATE_SHRINK=true` for one run lets a state that lost more than half of its 500+ jobs be saved |
+| `LIVENESS_CHECK`, `LIVENESS_BUDGET_SECONDS`, `LIVENESS_TIMEOUT_SECONDS` | `true`, `60`, `8` | before an alert, ask the posting's page whether it is still open: a 404/410 or a closure phrase holds the alert back and the next job takes the slot; anything else lets it through |
 | `RAW_RETENTION_DAYS`, `RUN_RETENTION_DAYS`, `STORE_RAW_SNAPSHOTS` | `14`, `90`, `true` | artifacts |
 | `REJECTED_RETENTION_DAYS`, `JOB_RETENTION_DAYS` | `30`, `180` | pruning |
 | `BOT_USER_AGENT` | descriptive default | set to include your contact |
@@ -528,6 +540,7 @@ In a dry run, alerts are printed rather than sent and no state is written, unles
 - **Invalid slugs** are listed each run. Use `inspect --boards INVALID` to see all of them, including discovered boards, which are re-checked after 60 days.
 - **Too many or too few alerts.** Adjust the thresholds, `NOTIFY_POSSIBLE`, `EXTRA_NEGATIVE_TITLES`, or the location variables. Add missing skills in `config/profile.toml` and missing roles in `profile.py`.
 - **Recovering state.** Copy an object from `state/backups/` over `state/state.json.gz`, e.g. with `rclone` or `aws s3 cp --endpoint-url $R2_ENDPOINT_URL`. If a `conflicts/` object appears, two writers overlapped: inspect both, keep the one you want and delete the other.
+- **A run refused to save a shrunk state.** The run summary names `state/shrunk/<run>.json.gz`. If the loss is intended (the first run after more than 30 days off prunes many rejected jobs), set the repository variable `ALLOW_STATE_SHRINK=true` for one run and remove it afterwards.
 - **Resetting everything.** Delete `state/` in the bucket (backups included) **and** `runs/`, or set `ALLOW_STATE_RESET=true` for one run: a missing state while `runs/` still holds reports is treated as data loss and the run refuses to start fresh, because doing so would re-alert every job. The next run is then a first run, with alerts capped by `MAX_ALERTS_PER_RUN`.
 - **Adding a site-specific extractor.** Call `register_site_adapter(host_regex, func)` in `geojobbot/scrapers/generic.py`.
 - **Adding a new ATS.** Implement `ATSAdapter.fetch_board` (optionally `fetch_job`), add URL detection in `scrapers/ats/detect.py`, and register it in `all_adapters()`.

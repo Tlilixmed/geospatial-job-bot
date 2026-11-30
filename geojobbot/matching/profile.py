@@ -353,6 +353,7 @@ DOMAIN_TERMS = [
                                r"(?:ال)?استشعار\s+عن\s+بعد"), family="remote_sensing"),
     Term("UAV", 4, (r"\buavs?\b", r"\bdrones?\b", r"\bunmanned\s+aerial\b", r"\brpas\b", r"\bsuas\b")),
     Term("Utility mapping", 5, (r"\butility\s+(?:mapping|gis|network\s+(?:data|model)|records|locat\w+)\b",
+                                r"\bphysical\s+network\s+inventory\b", r"\bnetwork\s+records\b",
                                 r"\bsubsurface\s+utilit\w+", r"\bcartographie\s+des?\s+r[ée]seaux\b",
                                 r"\br[ée]seaux\s+enterr[ée]s\b"), family="utility_gis"),
     # French buried-network detection (DT-DICT works). It stays in the utility_gis family: DT-DICT alone also turns up
@@ -552,6 +553,10 @@ SOFTWARE_TITLE_MAX_POINTS = 20
 BODY_LIFT_TITLE_POINTS = 28
 BODY_LIFT_MIN_SKILL_POINTS = 15
 BODY_LIFT_MIN_WORK_POINTS = 12  # domain + responsibilities
+# When the posting's tools are the candidate's almost entirely, less description of the work is needed: "Data Technician
+# - Network Records" on Smallworld, AutoCAD and QGIS says little else that the rules can read.
+BODY_LIFT_FULL_SKILL_POINTS = 22
+BODY_LIFT_MIN_WORK_POINTS_FULL = 6
 BODY_LIFT_TITLE_RE = (r"\b(?:analysts?|technicians?|specialists?|coordinators?|officers?|administrators?|"
                       r"analystes?|technicien(?:ne)?s?|specialistes?|chargee?s?\s+d.etudes|coordinat(?:eur|rice)s?)\b")
 BODY_LIFT_NOT_RE = (r"\b(?:engineers?|developers?|programmers?|scientists?|consultants?|architects?|drafters?|draftspersons?|"
@@ -629,8 +634,13 @@ LICENCE_REQUIRED = (
     r"\b(?:required|mandatory|essential|must\s+(?:hold|have))\b[^.;\n]{0,40}\b(?:professional\s+(?:land\s+)?surveyor|land\s+surveyor|"
     r"professional\s+engineer|p\.?\s?eng\.?)\s*(?:\(\s*\w+\s*\)\s*)?(?:licen[cs]e|licensure|registration|designation)\b",
     r"\bsurveyor\s+in\s+responsible\s+charge\b", r"\bsign\s+and\s+seal\b",
-    r"\binscrit\w*\s+(?:a|au\s+tableau\s+de)\s+l.ordre\s+des\s+geometres[- ]experts\b", r"\bgeometre[- ]expert\s+(?:dplg|inscrit)\b",
+    r"\binscri(?:t\w*|ption)\s+(?:a|au\s+tableau\s+de)\s+l.ordre\s+des\s+geometres[- ]experts\b", r"\bgeometre[- ]expert\s+(?:dplg|inscrit)\b",
+    # "Registered and in good standing as a Professional Engineer (P.Eng.) with APEGA"
+    r"\b(?:registered|registration|licen[cs]ed|licensure)\b[^.;\n]{0,40}\bas\s+an?\s+(?:professional\s+engineer|(?:professional\s+)?land\s+surveyor)\b",
 )
+# Titles that carry the licence itself: "Geomatics Engineer, P.Eng.", "Project Surveyor (RPLS)", and the French
+# géomètre-expert when the title opens with it ("Technicien géomètre, cabinet de géomètres-experts" is a technician).
+LICENCE_TITLE_PATTERNS = (r"\bp\.?\s?eng\b", r"\b(?:rpls|pls|ols|bcls)\b", r"^\W*geometres?[- ]experts?\b")
 LICENCE_TITLES = ["Professional Land Surveyor", "Licensed Land Surveyor", "Licensed Surveyor", "Registered Land Surveyor",
                   "Registered Professional Land Surveyor", "Ontario Land Surveyor", "Alberta Land Surveyor",
                   "British Columbia Land Surveyor", "BC Land Surveyor", "Canada Lands Surveyor", "Licensed Cadastral Surveyor"]

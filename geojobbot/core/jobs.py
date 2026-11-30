@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 # scored again at the next run instead of waiting to be seen again, so a fixed rule also fixes yesterday's jobs.
 # 4: the skills part counts the candidate's skills; 5: years of experience asked, point-cloud registration;
 # 6: skills scored on coverage, software stacks count as missing, software titles capped
-SCORER_VERSION = 6
+SCORER_VERSION = 7
 
 CHANGE_FIELDS = ("title", "location_raw", "salary", "remote", "employment_type", "description_hash")
 ALERT_CHANGE_FIELDS = {"title", "location_raw", "salary", "remote"}
@@ -78,6 +78,16 @@ def _apply(rec: JobRecord, fused: FusedJob, result: MatchResult, now) -> None:
     rec.why_matched = result.why_matched
     rec.rejection_reasons = result.rejection_reasons
     rec.skill_fit = list(result.skill_fit)
+    rec.labels = result_labels(result)
+
+
+def result_labels(result) -> dict:
+    """The kind of job, how much there was to read and where it may be done, kept for accepted jobs only: most of the
+    state is rejected jobs, and nobody asks why about those."""
+    if result.tier == TIER_REJECTED:
+        return {}
+    return {key: value for key, value in (("category", result.category), ("confidence", result.confidence),
+                                          ("eligibility", result.eligibility)) if value}
 
 
 def rescore_stored(rec: dict, text: str, cfg) -> None:
@@ -94,7 +104,7 @@ def rescore_stored(rec: dict, text: str, cfg) -> None:
     rec.update(rules=SCORER_VERSION, score=result.score, tier=result.tier, score_breakdown=dict(result.breakdown),
                matched_skills=[f"{h.canonical} ({h.qualifier})" if h.qualifier else h.canonical for h in result.skills],
                matched_domains=result.domain_names, why_matched=result.why_matched, rejection_reasons=result.rejection_reasons,
-               skill_fit=list(result.skill_fit))
+               skill_fit=list(result.skill_fit), labels=result_labels(result))
     for key in ("learned", "visa"):  # explanations of adjustments that no longer exist
         rec.pop(key, None)
 

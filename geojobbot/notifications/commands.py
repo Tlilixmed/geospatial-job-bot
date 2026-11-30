@@ -409,10 +409,17 @@ class CommandProcessor:
                  f"Score {int(rec.get('score') or 0)}/100 · {_esc(rec.get('tier'))}" + (f" · {stage}" if stage != rec.get("tier") else ""),
                  "Title {title} · skills {tech} · domain {domain} · tasks {responsibilities} · location {location}".format(
                      **{k: breakdown.get(k, 0) for k in ("title", "tech", "domain", "responsibilities", "location")})]
+        labels = rec.get("labels") or {}
+        kind = " · ".join(x for x in (labels.get("category"), f"confidence {labels['confidence']}" if labels.get("confidence") else "") if x)
+        if kind:
+            lines.append(_esc(kind))
+        if labels.get("eligibility"):
+            lines.append("📍 " + _esc(labels["eligibility"]))
         extras = [f"{label} {int(breakdown[key]):+d}" for key, label in (("sponsor", "sponsor register"), ("learned", "learned"),
                                                                         ("visa", "visa route"), ("ai", "AI reading"),
                                                                         ("experience", "years asked"),
-                                                                        ("temporary", "temporary work")) if breakdown.get(key)]
+                                                                        ("temporary", "temporary work"),
+                                                                        ("seniority", "level in the title")) if breakdown.get(key)]
         if extras:
             lines.append("Adjustments: " + " · ".join(extras))
         if rec.get("why_matched"):
@@ -442,6 +449,9 @@ class CommandProcessor:
         route = visa.detail_lines(rec, self.now)
         if route:
             lines += [""] + route
+        elif visa.uncovered_country(rec, self.settings):
+            lines += ["", f"🛂 No visa route on file for {_esc(visa.uncovered_country(rec, self.settings))}: "
+                          "whether a work permit is realistic there has not been checked."]
         review = rec.get("ai") or {}
         if review:
             lines += ["", f"<b>AI second opinion</b> · fit {review.get('fit', '?')}/10"

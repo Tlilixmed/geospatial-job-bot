@@ -123,6 +123,10 @@ jobs:
           MAX_ALERTS_PER_RUN: ${{ vars.MAX_ALERTS_PER_RUN }}
           PROSPECTS_PER_RUN: ${{ vars.PROSPECTS_PER_RUN }}
           DISABLED_BACKENDS: ${{ vars.DISABLED_BACKENDS }}
+          # false stops the bot asking, before an alert, whether the posting is still open
+          LIVENESS_CHECK: ${{ vars.LIVENESS_CHECK }}
+          # set to true for ONE run when a state that lost more than half of its jobs is intended (after a long stop)
+          ALLOW_STATE_SHRINK: ${{ vars.ALLOW_STATE_SHRINK }}
           REQUIRE_R2: "true"
           DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
           RUN_TIME_BUDGET_MINUTES: "45"

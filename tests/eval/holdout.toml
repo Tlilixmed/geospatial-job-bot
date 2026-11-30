@@ -1,0 +1,1397 @@
+# Hold-out postings for the matcher: python -m geojobbot evaluate --file tests/eval/holdout.toml
+#
+# Written on 2026-11-30 by an author who had not seen the matching rules or tests/eval/jobs.toml, from a description of
+# the candidate only, in the style and length of real postings. Same grades as jobs.toml (3 ideal, 2 good, 1 marginal,
+# 0 must not alert); `note` on a grade-0 posting says why in plain words.
+#
+# The first, blind run is the honest measure of that day's rules: precision 90%, recall 94%, ranking 81% (the rules of
+# the day before: 74%, 78%, 66%). It found three mistakes, since fixed: a licence carried in the title ("Geomatics
+# Engineer, P.Eng.", "Géomètre-Expert"), and utility records work under a generic title. Having been used to fix rules,
+# this file is no longer blind: it is a second regression set. A new blind measure needs new postings.
+
+[settings]  # the workflow's values (.github/workflows/scraper.yml)
+accepted_remote_scopes = ["Worldwide", "EMEA", "Africa", "MENA", "Middle East", "Europe", "Americas"]
+
+# Blind hold-out set: 40 job postings written without sight of the matcher rules
+# or of the existing evaluation postings.
+# grade: 3 ideal, 2 good, 1 marginal, 0 must not alert.
+
+[[job]]
+id = "ingenieur-sig-tunis"
+type = "gis_analyst"
+grade = 3
+note = ""
+title = "Ingénieur SIG (H/F)"
+location = "Tunis, Tunisie"
+description = '''
+GéoConseil Méditerranée est un bureau d'études tunisien spécialisé dans l'aménagement du territoire, l'eau et les infrastructures. Depuis plus de quinze ans, nous accompagnons des ministères, des collectivités et des bailleurs de fonds internationaux en Tunisie et en Afrique de l'Ouest.
+
+Dans le cadre du renforcement de notre pôle Systèmes d'Information Géographique, nous recrutons un(e) Ingénieur SIG confirmé(e) pour notre siège aux Berges du Lac.
+
+Vos missions
+- Structurer et alimenter les bases de données géographiques des projets (modèle de données, contrôles de cohérence, métadonnées)
+- Réaliser les analyses spatiales et les cartes thématiques destinées aux rapports d'étude
+- Automatiser les chaînes de traitement sous Python et ModelBuilder
+- Contrôler la qualité des données livrées par les sous-traitants (topologie, complétude, géoréférencement)
+- Assister les chefs de projet dans la rédaction des volets techniques des offres
+
+Profil recherché
+- Diplôme d'ingénieur en géomatique, topographie ou équivalent
+- 2 à 4 ans d'expérience sur ArcGIS Pro et QGIS
+- Bonne pratique des bases de données spatiales (géodatabase d'entreprise, SQL)
+- Français et arabe courants ; l'anglais technique est apprécié
+- Rigueur, autonomie et sens du travail en équipe
+
+Nous offrons un CDI, une assurance groupe, des tickets restaurant et la possibilité de participer à des missions à l'étranger.
+
+Merci d'adresser votre CV et une lettre de motivation à recrutement@geoconseil-med.example en précisant la référence SIG-2026-04.
+'''
+
+[[job]]
+id = "director-geospatial-services-denver"
+type = "level"
+grade = 0
+note = "director-level executive role requiring 12+ years of experience"
+title = "Director, Geospatial Services"
+location = "Denver, CO, United States"
+description = '''
+Front Range Geospatial Partners is a 180-person mapping and remote sensing firm serving state DOTs, federal land agencies and energy clients.
+
+Position Overview
+The Director, Geospatial Services leads our 45-person GIS and LiDAR production division, with full P&L responsibility for approximately $14M in annual revenue. This is an executive role reporting to the COO.
+
+Essential Functions
+- Set strategy, annual budget and staffing plan for the division
+- Lead four department managers (GIS, LiDAR, Photogrammetry, QA) and mentor emerging leaders
+- Own client relationships at executive level and act as principal-in-charge on major pursuits
+- Review and sign off on proposals, pricing and contract terms
+- Drive adoption of new sensors and processing technology
+- Represent the firm at MAPPS, ASPRS and client forums
+
+Qualifications
+- Bachelor's degree in geography, geomatics, engineering or related; MBA or master's preferred
+- 12+ years of progressively responsible experience in the geospatial industry, including at least 6 years managing managers
+- Demonstrated record of growing a business unit
+- Deep familiarity with airborne LiDAR, orthoimagery and enterprise GIS deliverables
+- ASPRS Certified Mapping Scientist or GISP desirable
+
+Compensation & Benefits
+Base salary $165,000–$195,000 plus executive bonus plan, employee stock ownership plan, 401(k) with 5% match, medical/dental/vision, and five weeks PTO.
+
+Front Range Geospatial Partners is an Equal Opportunity Employer, including disability and protected veteran status.
+'''
+
+[[job]]
+id = "exploration-gis-specialist-vancouver"
+type = "mining_gis"
+grade = 3
+note = ""
+title = "GIS Specialist, Exploration"
+location = "Vancouver, BC, Canada"
+description = '''
+Cascadia Copper Corp. is a TSX-V listed explorer advancing porphyry copper-gold projects in north-central British Columbia and the Yukon. Our technical team is small, hands-on and based in downtown Vancouver.
+
+The Role
+Reporting to the VP Exploration, the GIS Specialist owns the company's spatial data from the claim map to the drill plan. You will support geologists through a busy field season and keep our project databases tidy the rest of the year.
+
+What you'll do
+• Maintain property and claim maps; track good-standing dates and flag upcoming expiries
+• Compile government datasets (mineral titles, Crown land, parks, First Nations consultation areas) into project land-status maps
+• Produce figures for news releases, technical reports (NI 43-101) and investor presentations
+• Georeference historical assessment-report maps and digitize geology, soil and geophysics grids
+• Prepare field maps and load data to tablets and GPS units
+• Convert data between ArcGIS and AutoCAD for our engineering consultants
+
+What you bring
+• A degree or diploma in GIS, geomatics, geography or earth science
+• 2+ years working with ArcGIS Pro; QGIS a bonus
+• Some scripting ability (Python) to speed up routine map updates
+• Careful, organised, comfortable with shifting priorities
+• Previous exposure to mineral exploration or resource-sector mapping is a strong asset
+
+Compensation: $68,000–$82,000 depending on experience, extended health and dental, annual stock options, hybrid schedule (3 days in office).
+
+Cascadia Copper is an equal opportunity employer. We thank all applicants; only those selected for an interview will be contacted.
+'''
+
+[[job]]
+id = "project-surveyor-rpls-san-antonio"
+type = "licensed_only"
+grade = 0
+note = "requires a current Registered Professional Land Surveyor licence"
+title = "Project Surveyor (RPLS)"
+location = "San Antonio, TX, United States"
+description = '''
+Lone Mesa Surveying & Mapping has served Central and South Texas since 1984. We provide boundary, topographic, ALTA/NSPS and construction surveying along with UAS mapping and GIS services.
+
+We are seeking a Project Surveyor to join our San Antonio office.
+
+Responsibilities
+• Serve as surveyor in responsible charge for boundary, title and topographic surveys
+• Research deeds, plats and easements; resolve boundary conflicts
+• Review and seal plats, legal descriptions and survey reports
+• Direct field crews and CAD/GIS technicians; check drone and LiDAR deliverables before release
+• Prepare scopes and fee estimates and communicate with clients
+• Mentor Surveyors-in-Training toward licensure
+
+Requirements
+• Current Texas Registered Professional Land Surveyor (RPLS) licence is required — applications without an active registration will not be considered
+• 5 years of post-licensure experience preferred
+• Proficiency with AutoCAD Civil 3D, Trimble Business Center and ArcGIS Pro
+• Working knowledge of the Texas Coordinate System and TBPELS standards
+• Valid driver's license and clean driving record
+
+Benefits
+Competitive salary ($95K–$120K DOE), company truck, health insurance paid 80% by employer, 401(k) match, paid licence renewal and continuing-education hours, relocation assistance for the right candidate.
+
+Lone Mesa is an EOE and participates in E-Verify.
+'''
+
+[[job]]
+id = "tenement-land-information-officer-perth"
+type = "mineral_tenure"
+grade = 2
+note = ""
+title = "Tenement & Land Information Officer"
+location = "West Perth, WA, Australia"
+description = '''
+About us
+Ironbark Resources is an ASX-listed gold and lithium explorer with a 4,200 km² landholding across the Eastern Goldfields and the Pilbara.
+
+About the role
+We are looking for a Tenement & Land Information Officer to join our Land Access team in West Perth. This is not a paperwork-only tenure job: you will be the person who turns the tenement register into maps and spatial answers for the exploration team.
+
+Key responsibilities
+- Keep the company tenement layer in step with DMIRS records (grants, surrenders, partial relinquishments, expenditure commitments)
+- Run overlap checks against pastoral leases, native title determinations, heritage sites and reserves before every programme of work
+- Identify vacant ground and expiring third-party tenements near our projects and brief the Exploration Manager
+- Prepare tenement plans and land-access maps for board papers, quarterly reports and stakeholder meetings
+- Maintain the corporate spatial database and its naming and versioning standards
+- Assist with Form 5 and annual technical report figures
+
+About you
+- Tertiary qualification in GIS, spatial science, geography or similar
+- Strong working knowledge of ArcGIS Pro or QGIS, and confident with spreadsheets
+- Experience with mining tenure data in any jurisdiction (WA experience helpful but can be learned)
+- High attention to detail: dates and boundaries matter here
+
+What we offer
+Competitive salary plus super, employee share plan, flexible start times and a nine-day fortnight.
+
+Applications close 18 December. Please apply via the link with a CV and brief cover letter.
+'''
+
+[[job]]
+id = "senior-gis-analyst-saskatoon"
+type = "level"
+grade = 1
+note = ""
+title = "Senior GIS Analyst"
+location = "Saskatoon, SK, Canada"
+description = '''
+Prairie Potash Corporation operates two underground mines and a development project in central Saskatchewan.
+
+The Senior GIS Analyst is the lead spatial resource for the Technical Services group at our Saskatoon corporate office and the main point of contact for the mine sites on all mapping and spatial-data matters.
+
+What you will do
+- Lead the design and upkeep of the corporate GIS, including the enterprise geodatabase and web maps used by operations, environment and land teams
+- Set data standards and review the work of two GIS technicians
+- Maintain mineral lease, surface rights and subsurface disposition layers and support the Land group with lease maps
+- Integrate mine survey, borehole and seismic data from multiple sources
+- Advise managers on spatial analysis for tailings, subsidence monitoring and permitting
+- Scope and manage external mapping and LiDAR acquisition contracts
+- Present findings to senior leadership
+
+What you bring
+- Degree or advanced diploma in GIS, geomatics or a related field
+- Substantial, progressively responsible GIS experience, ideally in mining or another resource industry
+- Expert-level ArcGIS Pro and ArcGIS Enterprise skills; scripting with Python
+- Proven ability to lead projects and coach junior staff
+- Confident communicator with technical and non-technical audiences
+
+What we offer
+- Competitive salary and annual incentive plan
+- Defined-contribution pension with company match
+- Flexible health and wellness benefits
+- Relocation assistance for candidates moving to Saskatoon
+
+Prairie Potash is committed to a representative workforce. We encourage applications from Indigenous people, women, persons with disabilities and members of visible minority groups.
+'''
+
+[[job]]
+id = "geodatabase-administrator-riyadh"
+type = "data_management"
+grade = 3
+note = ""
+title = "Geodatabase Administrator"
+location = "Riyadh, Saudi Arabia"
+description = '''
+Najd Infrastructure Consultants is a multidisciplinary engineering consultancy delivering municipal, transport and utilities programmes across the Kingdom. Our Digital Delivery unit hosts the enterprise GIS for several giga-project clients.
+
+Position summary
+The Geodatabase Administrator looks after the design, health and day-to-day operation of our enterprise spatial databases and makes sure that what editors put in is fit for use.
+
+Duties
+• Design and maintain data models: feature datasets, coded-value domains, subtypes, relationship classes and attribute rules
+• Administer versioned and branch-versioned editing workflows, reconcile/post and compress routines
+• Manage user roles and privileges on SQL Server
+• Build validation checks and scheduled Python jobs for data loading and QA reporting
+• Publish and maintain services on ArcGIS Enterprise; support web map and dashboard authors
+• Document schemas and write editing guidelines for production teams
+
+Requirements
+• Bachelor's degree in Geomatics, GIS, Computer Science or related field
+• Minimum 3 years of hands-on experience with Esri enterprise geodatabases
+• Good SQL; scripting in Python
+• Arabic and English both used daily; additional languages not required
+• Esri technical certification is advantageous
+
+Package
+Tax-free salary, housing and transport allowance, annual flights, medical insurance for employee and dependants. The company arranges the work visa and iqama for the successful candidate.
+
+Najd Infrastructure Consultants supports Saudi Vision 2030 and welcomes applications from qualified candidates of all nationalities.
+'''
+
+[[job]]
+id = "geometre-expert-agence-nantes"
+type = "licensed_only"
+grade = 0
+note = "requires registration with the Ordre des Géomètres-Experts (licensed profession)"
+title = "Géomètre-Expert (H/F)"
+location = "Nantes, Pays de la Loire, France"
+description = '''
+Cabinet Leroux & Brémond, société de géomètres-experts implantée à Nantes, Saint-Nazaire et La Roche-sur-Yon (42 collaborateurs), poursuit son développement et recherche un(e) Géomètre-Expert pour prendre la direction de son agence nantaise.
+
+Le poste
+Vous pilotez l'ensemble de l'activité foncière de l'agence et engagez votre responsabilité professionnelle sur les travaux réalisés :
+- Bornages amiables et judiciaires, divisions foncières, documents d'arpentage
+- Copropriétés, divisions en volumes, états descriptifs de division
+- Signature des procès-verbaux et relations avec les notaires, les collectivités et le service du cadastre
+- Supervision des techniciens géomètres, des dessinateurs et du pôle SIG / scanner 3D
+- Développement de la clientèle locale (promoteurs, aménageurs, bailleurs)
+
+Votre profil
+- Diplôme de géomètre-expert foncier (DPLG) ou ingénieur ESGT / INSA / ESTP ayant validé le stage et le mémoire
+- Inscription au tableau de l'Ordre des Géomètres-Experts obligatoire, ou en cours de finalisation à très court terme
+- Expérience confirmée en cabinet
+- Maîtrise d'AutoCAD, Covadis et des outils de calcul topographique ; la pratique de QGIS est appréciée
+- Sens du contact et goût pour le management
+
+Conditions
+CDI, statut cadre. Rémunération attractive selon expérience, véhicule de fonction, intéressement. Possibilité d'association au capital à moyen terme.
+
+Merci d'adresser votre dossier de candidature (CV, lettre, prétentions) sous la référence GE-NTE à contact@leroux-bremond.example. Confidentialité assurée.
+'''
+
+[[job]]
+id = "gis-automation-specialist-remote-europe"
+type = "gis_automation"
+grade = 3
+note = ""
+title = "GIS Automation Specialist (Python)"
+location = "Remote - Europe"
+description = '''
+Terravia is a 40-person geodata company helping road authorities and utilities keep their asset records current. We are remote-first with team members in nine countries; our core hours follow Central European Time.
+
+We're hiring a GIS Automation Specialist to take manual, click-heavy production steps and turn them into reliable, repeatable tools.
+
+In this role you will
+- Write and maintain Python tooling for data ingestion, transformation and delivery (shapefile, file geodatabase, GeoPackage, DWG, CSV)
+- Build QGIS processing scripts and small plugins used by our production analysts
+- Automate map and report generation for recurring client deliverables
+- Add validation steps (geometry, attribution, topology) and produce readable QA logs
+- Work with project leads to understand what analysts actually do before automating it
+
+You probably have
+- 2–5 years in a GIS production or analyst role where you ended up as 'the one who scripts things'
+- Solid Python (GDAL/OGR, geopandas, PyQGIS or the ArcGIS Python API — we use a mix)
+- Working knowledge of both Esri and open-source desktop GIS
+- Clear written English; our documentation and stand-ups are in English
+- A habit of testing your own work
+
+Nice to have: experience with point clouds or network data, Git, basic CI.
+
+What we offer: €38–52k depending on experience and location, 28 days leave, home-office budget, annual in-person meetup. Colleagues outside the EU are engaged through our employer-of-record partner.
+
+To apply, send a CV and a link to something you built (a repo, a script, a plugin) to jobs@terravia.example.
+'''
+
+[[job]]
+id = "geomatics-engineer-peng-calgary"
+type = "licensed_only"
+grade = 0
+note = "requires P.Eng registration with APEGA"
+title = "Geomatics Engineer, P.Eng."
+location = "Calgary, AB, Canada"
+description = '''
+Chinook Pipeline Integrity Ltd. provides inspection, positioning and integrity engineering services to midstream operators across Western Canada.
+
+The Opportunity
+We have an opening for a Geomatics Engineer in our Calgary head office. You will take professional responsibility for the positional accuracy of in-line inspection and above-ground survey data and for the engineering deliverables built on it.
+
+Key Accountabilities
+- Authenticate (stamp) alignment sheets, centreline reports and positional accuracy assessments in accordance with APEGA practice standards
+- Design GNSS/INS processing and adjustment workflows and approve methodologies
+- Oversee GIS analysts who maintain PODS / UPDM pipeline databases
+- Review least-squares adjustments, datum transformations and error budgets
+- Act as technical authority in client and regulator meetings
+
+Qualifications
+- B.Sc. in Geomatics Engineering from an accredited program
+- Registered and in good standing as a Professional Engineer (P.Eng.) with APEGA — this is a mandatory requirement of the position; E.I.T.s will not be considered for this posting
+- 5+ years of relevant experience, ideally in pipelines or energy
+- Strong command of ArcGIS Pro, FME and Python
+- Excellent written communication
+
+What We Offer
+Salary range $105,000–$125,000, annual performance bonus, comprehensive benefits from day one, professional dues paid, RRSP matching, and a compressed work week with every second Friday off.
+
+We thank all applicants for their interest; only those selected for an interview will be contacted.
+'''
+
+[[job]]
+id = "technicien-traitement-lidar-montpellier"
+type = "lidar"
+grade = 3
+note = ""
+title = "Technicien(ne) Traitement de Données LiDAR"
+location = "Montpellier, Occitanie, France"
+description = '''
+AéroTopo Sud, filiale du groupe Sintegra Géo, réalise chaque année plus de 30 000 km² d'acquisitions aéroportées (laser, imagerie) pour les gestionnaires de réseaux, les collectivités et les acteurs de la forêt.
+
+Pour accompagner la croissance de notre atelier de production, nous recherchons un(e) Technicien(ne) Traitement de Données LiDAR.
+
+Missions principales
+Au sein d'une équipe de douze opérateurs, vous prenez en charge la chaîne de post-traitement des nuages de points :
+- Recalage des bandes et contrôle de la précision sur points d'appui
+- Classification automatique puis manuelle (sol, végétation, bâti, lignes électriques, pylônes) sous TerraScan / MicroStation
+- Production de MNT, MNS et courbes de niveau
+- Contrôles qualité avant livraison et rédaction des fiches de suivi
+- Participation à l'amélioration des macros et des routines de traitement par lots
+
+Profil
+De formation Bac+2 à Bac+5 en topographie, géomatique ou télédétection, vous justifiez d'une première expérience réussie (1 à 3 ans) en traitement de données laser aéroportées. Vous êtes à l'aise avec la suite Terrasolid ; la connaissance de LAStools ou de Global Mapper est un atout. Vous êtes minutieux(se) et savez tenir une cadence de production.
+
+Conditions
+CDI, 35 h, basé à Montpellier (Millénaire). Rémunération selon profil entre 28 et 34 k€ brut annuel, mutuelle prise en charge à 60 %, prime d'intéressement, titres-restaurant. Télétravail possible un jour par semaine après la période d'essai.
+
+Candidature (CV + lettre) à transmettre via notre site carrière, rubrique « Nous rejoindre ».
+'''
+
+[[job]]
+id = "research-scientist-forest-lidar-edinburgh"
+type = "doctorate"
+grade = 0
+note = "requires a completed PhD and a publication record (research scientist post)"
+title = "Research Scientist - LiDAR Remote Sensing of Forests"
+location = "Edinburgh, Scotland, United Kingdom"
+description = '''
+The Caledonian Institute for Land Systems is an independent research organisation working on forests, peatlands and land-use change. We are recruiting a Research Scientist to join the Forest Structure group on a three-year grant-funded project.
+
+About the post
+You will develop methods to estimate above-ground biomass from airborne and spaceborne laser scanning and lead the resulting publications.
+
+Main duties
+- Design and carry out original research on full-waveform and discrete-return LiDAR for vegetation structure
+- Develop and validate statistical and machine-learning models linking point-cloud metrics to field plots
+- Publish in peer-reviewed journals and present at international conferences
+- Co-supervise doctoral students and contribute to grant applications
+- Manage project datasets in line with open-science commitments
+
+Essential criteria
+- A completed PhD in remote sensing, forestry, physical geography or a closely related discipline (the degree must have been awarded by the start date)
+- A track record of first-author publications
+- Advanced programming in R or Python for point-cloud analysis (lidR, PDAL, laspy)
+- Experience with field inventory data
+
+Desirable
+- Familiarity with GEDI or ICESat-2 products
+- Experience of teaching or outreach
+
+Terms
+Grade 7, £39,347–£46,974 per annum, fixed term for 36 months. 34 days annual leave plus public holidays and a generous pension scheme. The Institute holds a sponsor licence and can support a Skilled Worker or Global Talent visa for the successful applicant.
+
+Closing date: 9 January. Informal enquiries to Dr. M. Abernethy.
+'''
+
+[[job]]
+id = "uav-mapping-photogrammetry-specialist-dubai"
+type = "photogrammetry"
+grade = 3
+note = ""
+title = "UAV Mapping & Photogrammetry Specialist"
+location = "Dubai, United Arab Emirates"
+description = '''
+FalconEye Aerial Surveys provides drone-based mapping and inspection to construction, real-estate and energy clients across the UAE and Oman. We operate a fleet of fixed-wing and multirotor platforms and deliver more than 400 sites a year.
+
+We are looking for a UAV Mapping & Photogrammetry Specialist to join our office-based processing team in Dubai Silicon Oasis.
+
+Responsibilities:
+- Process aerial imagery into orthomosaics, dense point clouds, DSM/DTM and textured meshes using Agisoft Metashape and Pix4D
+- Review flight plans and ground control distribution with pilots before missions
+- Carry out accuracy checks against check points and prepare processing reports
+- Extract contours, breaklines, stockpile volumes and progress measurements for clients
+- Deliver outputs in CAD and GIS formats and upload them to our client web viewer
+- Keep the project archive organised and help improve processing templates
+
+Requirements:
+- Degree in surveying, geomatics, geoinformatics or civil engineering
+- 2-3 years of photogrammetric processing experience in a production setting
+- Good understanding of coordinate systems, GCPs and error sources
+- Familiarity with AutoCAD and a desktop GIS package
+- Fluent English; Arabic is helpful with local clients
+- A drone pilot licence is NOT required for this position
+
+What we offer:
+AED 9,000 - 12,000 per month depending on experience, employment visa, medical insurance, 30 days annual leave and a yearly ticket home.
+
+Only shortlisted candidates will be contacted.
+'''
+
+[[job]]
+id = "gis-spezialist-netzdokumentation-kassel"
+type = "language"
+grade = 0
+note = "requires fluent German (C1); posting and all daily work are in German"
+title = "GIS-Spezialist (m/w/d) Netzdokumentation"
+location = "Kassel, Hessen, Deutschland"
+description = '''
+Die Stadtwerke Fuldatal GmbH versorgt rund 120.000 Menschen in der Region zuverlässig mit Strom, Gas, Wasser und Glasfaser. Für unsere Abteilung Netzdokumentation suchen wir zum nächstmöglichen Zeitpunkt in Vollzeit einen GIS-Spezialisten (m/w/d).
+
+Ihre Aufgaben
+- Fortführung und Qualitätssicherung der Netzdaten aller Sparten im Geoinformationssystem (Smallworld GIS)
+- Übernahme von Vermessungsdaten und Aufmaßskizzen der Tiefbaufirmen in den Bestand
+- Erstellung von Planauskünften, Themenplänen und Auswertungen für die Fachabteilungen
+- Mitarbeit bei der Weiterentwicklung des Datenmodells und der Schnittstellen zu SAP und zur Netzberechnung
+- Abstimmung mit Behörden, Ingenieurbüros und dem Katasteramt
+
+Ihr Profil
+- Abgeschlossenes Studium der Geoinformatik, Vermessung oder Geodäsie oder eine Ausbildung zum Geomatiker (m/w/d) mit Berufserfahrung
+- Sicherer Umgang mit einem GIS, idealerweise Smallworld oder ArcGIS
+- Kenntnisse im Bereich Versorgungsnetze sind von Vorteil
+- Verhandlungssichere Deutschkenntnisse in Wort und Schrift (mindestens C1) setzen wir voraus, da die tägliche Abstimmung mit Kollegen, Baufirmen und Behörden ausschließlich auf Deutsch erfolgt
+- Führerschein Klasse B
+
+Wir bieten
+- Unbefristeten Arbeitsvertrag mit Vergütung nach TV-V
+- 30 Tage Urlaub, 39-Stunden-Woche und Gleitzeit
+- Betriebliche Altersvorsorge, Jobticket und Fahrradleasing
+- Mobiles Arbeiten nach Absprache
+
+Haben wir Ihr Interesse geweckt? Dann freuen wir uns auf Ihre Bewerbung über unser Online-Portal bis zum 15.01.
+'''
+
+[[job]]
+id = "data-technician-network-records-manchester"
+type = "utility_gis"
+grade = 2
+note = ""
+title = "Data Technician - Network Records"
+location = "Manchester, England, United Kingdom"
+description = '''
+Northlight Fibre is building a full-fibre network to 600,000 homes and businesses across the North West. Behind every street we build there is a record that has to be right, and that is where our Network Records team comes in.
+
+The job
+As a Data Technician you will capture and maintain the digital record of our physical network (ducts, chambers, poles, cables, splice closures and cabinets) in our GE Smallworld Physical Network Inventory system.
+
+Day to day you will:
+* Update the network model from as-built packs, redlined drawings and contractor returns
+* Compare AutoCAD design drawings against what was actually built and resolve discrepancies with build partners
+* Trace fibre routes and check connectivity end to end
+* Run data quality reports and clear exceptions against agreed SLAs
+* Support planners and fault teams with route queries and plots
+
+What we're looking for
+* Experience editing spatial network data in Smallworld, ArcGIS, QGIS or a similar platform
+* Ability to read telecom or utility plans and schematics
+* Accuracy and persistence: you'll be working through high volumes of records
+* Good Excel; SQL or scripting would be a bonus
+* A background in telecoms, electricity, gas or water records is useful but not essential
+
+What you get
+£29,000-£34,000, 25 days holiday plus bank holidays, pension matched to 6%, free broadband where we have network, hybrid working from our Salford Quays office.
+
+Northlight Fibre is committed to building a diverse team and welcomes applications from all backgrounds.
+'''
+
+[[job]]
+id = "site-surveyor-expressway-doha"
+type = "field_survey"
+grade = 1
+note = ""
+title = "Site Surveyor"
+location = "Doha, Qatar"
+description = '''
+Al Rayyan Contracting & Trading W.L.L. is a Grade A Qatari contractor specialising in roads, drainage networks and marine works.
+
+We require Site Surveyors for an expressway upgrade package and associated utilities works in the Doha area. Immediate joiners preferred.
+
+Job description
+- Carry out setting-out of road alignments, kerbs, structures, manholes and pipelines from approved drawings
+- Establish and maintain site control by GNSS (RTK and static) and digital levelling
+- Perform topographic, as-built and volume surveys using total station and GPS rover
+- Check levels and tolerances with the consultant's inspectors and obtain approvals on inspection requests
+- Download and reduce field data daily and pass it to the survey office for drafting
+- Look after instruments and ensure calibration certificates are valid
+- Supervise chainmen and assistant surveyors; comply with site HSE rules
+
+Requirements
+- Diploma or degree in land surveying, geomatics or civil engineering
+- 3 years of site surveying on infrastructure projects; GCC experience preferred
+- Hands-on with Leica or Trimble total stations and GNSS receivers
+- Basic AutoCAD for checking drawings; Civil 3D knowledge is an advantage
+- Physically fit and able to work outdoors full shifts, including summer months
+- Good spoken English; Arabic or Hindi useful
+
+Terms
+Salary QAR 6,000–8,500 per month depending on interview, shared accommodation and transport provided by the company, employment visa, medical card, 21 days leave with ticket every year. Duty is 6 days a week, 10 hours.
+
+Send CV with copies of certificates by WhatsApp or email to hr@alrayyanct.example. Mention 'Site Surveyor' in the subject.
+'''
+
+[[job]]
+id = "spatial-information-officer-aps5-canberra"
+type = "citizenship"
+grade = 0
+note = "Australian citizens only (public service eligibility rule)"
+title = "Spatial Information Officer (APS 5)"
+location = "Canberra, ACT, Australia"
+description = '''
+The Department of Regional Water and Lands is responsible for national policy on water resources, drought resilience and Crown land.
+
+About the team
+The Spatial Services Section provides mapping, analysis and data management to policy areas across the Department and maintains several nationally significant datasets.
+
+The role
+As a Spatial Information Officer you will:
+- Create maps, dashboards and spatial analyses in response to requests from policy teams and the Minister's office
+- Maintain authoritative datasets, including metadata, in the departmental spatial data library
+- Run and improve FME and Python workflows that load data from state and territory agencies
+- Apply quality-assurance checks before data is published to data.gov.au
+- Provide advice and informal training to non-specialist staff
+
+Our ideal candidate
+- Has a degree or diploma in spatial science, GIS, geography or a related field, or equivalent experience
+- Is proficient in ArcGIS Pro and ArcGIS Online
+- Communicates clearly with people who are not GIS specialists
+- Works well in a small team and manages competing deadlines
+
+Eligibility
+Under section 22(8) of the Public Service Act 1999, employees of the Department must be Australian citizens. Applicants who are not Australian citizens at the closing date are not eligible to apply. The successful applicant will be required to undergo pre-employment checks.
+
+Salary: $84,500–$90,300 plus 15.4% superannuation. Ongoing, full-time; flexible working arrangements are available.
+
+How to apply
+Submit a one-page pitch and your CV through the APS Jobs portal by 11:30 pm AEDT on the closing date. Contact officer: Priya Venkataraman.
+'''
+
+[[job]]
+id = "asset-information-analyst-melbourne"
+type = "utility_gis"
+grade = 2
+note = ""
+title = "Asset Information Analyst"
+location = "Melbourne, VIC, Australia"
+description = '''
+Southern Cross Energy Networks delivers electricity to 1.1 million customers across Melbourne's west and regional Victoria.
+
+The opportunity
+Our Asset Information group is the custodian of the network's location and connectivity records. We have a 12-month fixed-term opening (with possible extension) for an Asset Information Analyst to help clear a backlog of capital works updates ahead of our regulatory reset.
+
+What you'll be doing
+- Updating overhead and underground electrical assets (conductors, substations, switches, service pits) in the corporate GIS from construction as-builts
+- Checking spatial accuracy and electrical connectivity so that outage and network-analysis systems receive clean data
+- Investigating and correcting data defects raised by field crews and the control room
+- Extracting datasets and preparing maps and summary statistics for planners and regulators
+- Suggesting and scripting improvements to repetitive checks
+
+What you'll need
+- Qualification in spatial science, geomatics, electrical drafting or equivalent experience
+- Two or more years maintaining utility network data in a GIS (Smallworld, ArcGIS Utility Network, GTechnology or similar)
+- Ability to interpret design drawings and single-line diagrams
+- Reasonable SQL or Python skills
+- A methodical approach and the confidence to query things that look wrong
+
+Why join us
+Salary $88k–$98k plus super, hybrid working (two days in our Footscray office), salary packaging and purchased leave options.
+
+We value diversity and encourage applications from Aboriginal and Torres Strait Islander people, people with disability and people of all ages and cultures.
+'''
+
+[[job]]
+id = "geospatial-analyst-ii-springfield-va"
+type = "clearance"
+grade = 0
+note = "requires an active US TS/SCI security clearance"
+title = "Geospatial Analyst II"
+location = "Springfield, VA, United States"
+description = '''
+Sentinel Ridge Analytics delivers geospatial intelligence, data science and mission IT to defense and intelligence customers. We are a mid-sized employee-owned company headquartered in Northern Virginia.
+
+Job Description
+Sentinel Ridge is seeking a Geospatial Analyst II to support a long-term foundation-data production contract on customer site.
+
+What You'll Do
+- Extract and attribute features (transportation, hydrography, structures, vegetation) from high-resolution imagery and elevation sources to customer specifications
+- Perform finishing, edge-matching and topology validation on vector data
+- Use ArcGIS Pro, Esri Production Mapping and in-house tools to meet weekly production targets
+- Conduct peer QA/QC review and document findings
+- Recommend process improvements and help test automation scripts
+
+Basic Qualifications
+- Bachelor's degree in geography, GIS, cartography or related field, or 4 additional years of experience in lieu of degree
+- 2+ years of GIS production experience
+- Active TS/SCI clearance is required to be considered for this position; candidates must also be willing to take a counterintelligence polygraph
+- Ability to work full-time on site; telework is not available due to the classified nature of the work
+
+Preferred Qualifications
+- Experience with feature data standards (TDS, MGCP)
+- Python or Arcade scripting
+
+Benefits
+We offer medical, dental and vision coverage, 401(k) with immediate vesting, employee stock ownership, tuition reimbursement and 20 days of PTO. Salary range for this position: $78,000–$102,000.
+
+Sentinel Ridge Analytics is an Equal Opportunity/Affirmative Action employer.
+'''
+
+[[job]]
+id = "technicien-geomatique-dao-montreal"
+type = "cad_gis"
+grade = 2
+note = ""
+title = "Technicien(ne) en géomatique et DAO"
+location = "Montréal, QC, Canada"
+description = '''
+Groupe Boréalis est une firme de génie-conseil québécoise de 350 employés active en infrastructures municipales, transport et énergie.
+
+Sommaire du poste
+Relevant de la cheffe d'équipe Géomatique, la personne titulaire du poste prépare les données spatiales et les plans nécessaires aux équipes de conception. Vous ferez le pont entre le monde du dessin assisté par ordinateur et celui des systèmes d'information géographique.
+
+Responsabilités
+- Intégrer les relevés d'arpentage, les nuages de points et les plans existants dans les projets
+- Convertir et nettoyer les données entre AutoCAD (DWG) et ArcGIS, en respectant les gabarits de calques et les systèmes de coordonnées (NAD83 SCRS, MTM)
+- Produire des plans de localisation, cartes de contraintes et figures pour les rapports
+- Tenir à jour les couches de référence (cadastre, réseaux, hydrographie, zonage)
+- Effectuer le contrôle de qualité des livrables graphiques
+
+Exigences
+- DEC en géomatique, AEC ou formation universitaire dans un domaine connexe ; les diplômes obtenus à l'étranger sont considérés
+- 2 à 5 années d'expérience pertinente
+- Maîtrise d'AutoCAD et d'ArcGIS Pro ; connaissance de Civil 3D ou de FME considérée comme un atout
+- Excellente maîtrise du français, parlé et écrit ; anglais fonctionnel
+- Souci du détail et bonne capacité à gérer plusieurs mandats
+
+Ce que nous offrons
+Horaire flexible de 37,5 heures, mode hybride, assurances collectives, REER collectif avec contribution de l'employeur, quatre semaines de vacances dès la première année. Nous accompagnons les candidats internationaux retenus dans leurs démarches d'immigration.
+
+Groupe Boréalis souscrit au principe d'accès à l'égalité en emploi.
+'''
+
+[[job]]
+id = "gis-technician-flood-consultancy-leeds"
+type = "no_sponsorship"
+grade = 0
+note = "office-based in the UK and the employer states it cannot sponsor a visa"
+title = "GIS Technician"
+location = "Leeds, England, United Kingdom"
+description = '''
+Pennine Water Environment Ltd is an environmental and flood-risk consultancy with offices in Leeds, Newcastle and Glasgow. We are a friendly team of 70 hydrologists, ecologists and engineers.
+
+Due to a growing workload from our framework clients we are recruiting a GIS Technician for our Leeds office.
+
+The role
+You will provide day-to-day mapping and data support across project teams:
+- Sourcing, cleaning and organising spatial data (OS MasterMap, EA flood zones, LiDAR composites, habitat surveys)
+- Producing figures for flood risk assessments, environmental statements and planning applications
+- Processing DTMs and deriving catchments, cross-sections and depth grids
+- Digitising site features and survey returns
+- Keeping project GIS folders and the data catalogue in good order
+- Helping develop QGIS templates and simple Python tools
+
+About you
+- A degree in GIS, geography, environmental science or similar
+- At least 1-2 years using QGIS or ArcGIS in a professional setting
+- Good cartographic sense and attention to detail
+- Able to juggle several small tasks for different project managers
+- Full UK driving licence desirable
+
+What we offer
+Salary £26,000-£31,000, 26 days holiday rising with service, 5% employer pension, cycle-to-work scheme, paid professional membership and a 9-day fortnight.
+
+Please note: this role is based in our Leeds office four days a week. Applicants must already have the right to work in the UK. Unfortunately we are not a licensed sponsor and are unable to offer visa sponsorship for this position, now or in the future.
+
+Apply with a CV and covering letter. No agencies please.
+'''
+
+[[job]]
+id = "fme-specialist-datafjord-remote"
+type = "tool_stretch"
+grade = 1
+note = ""
+title = "FME Specialist"
+location = "Remote (European time zones)"
+description = '''
+Datafjord is a spatial data integration consultancy and Safe Software partner. We design and operate data pipelines for municipalities, grid operators and transport agencies, mostly in the Nordics and Benelux. The team is 18 people working remotely across European time zones.
+
+We are looking for an FME Specialist to join our delivery team.
+
+About the work
+FME is at the centre of everything we do. You will spend most of your week authoring, optimising and supporting FME workspaces and the FME Flow (Server) environments they run on.
+
+You will
+- Design complex workspaces for schema mapping, validation and format translation (GML/INSPIRE, CityGML, IFC, DWG, Esri and open formats)
+- Build automations, webhooks and scheduled jobs on FME Flow, and monitor them in production
+- Write custom transformers and embed Python where the standard ones fall short
+- Tune performance on large datasets and troubleshoot failed translations for clients
+- Run workshops and hand over documented solutions
+
+You have
+- Proven professional experience delivering FME Form and FME Flow solutions; FME Certified Professional is a real advantage
+- Good understanding of spatial data models and coordinate reference systems
+- Familiarity with at least one spatial database (PostGIS, Oracle Spatial, SQL Server)
+- Fluent English; other European languages are welcome but not needed
+- A consultant's mindset: clear, pragmatic, good with clients
+
+We offer
+A salary of €45–60k depending on experience, profit share, 6 weeks holiday, certification paid by us and two team gatherings a year. We can contract with people based outside the EU.
+
+Send us your CV and a few lines on the trickiest workspace you have built.
+'''
+
+[[job]]
+id = "gis-analyst-brightacre-remote-us"
+type = "remote_restricted"
+grade = 0
+note = "remote but open only to candidates residing in the United States"
+title = "GIS Analyst (Remote)"
+location = "Remote (US only)"
+description = '''
+BrightAcre is a land-intelligence startup that helps renewable-energy developers find and evaluate sites faster. We're Series A, 60 people, and fully distributed across the United States.
+
+About the role
+As a GIS Analyst on the Data Operations team you will keep the parcel, zoning, transmission and environmental layers that power our platform accurate and up to date.
+
+Responsibilities
+• Acquire, normalize and load county parcel data and state-level constraint layers
+• Build and maintain repeatable ETL workflows in Python and SQL
+• Run siting analyses (buildable area, setbacks, slope, wetlands, proximity to substations) for customer requests
+• Investigate data-quality tickets from customers and the product team
+• Create maps and short write-ups for sales engineers
+
+Requirements
+• 2+ years of professional GIS experience
+• Proficiency with QGIS or ArcGIS Pro and with geopandas
+• Comfortable with PostGIS or willing to learn fast
+• Strong written communication; we are an async-first team
+• Familiarity with US parcel and land records data is a plus
+
+Location & eligibility
+This is a remote position open only to candidates who currently reside in the United States and are authorized to work in the US without employer sponsorship. We are not able to hire in other countries or engage international contractors at this time. Some states excluded: HI, AK.
+
+Compensation
+$72,000–$88,000 base, equity, 100% employer-paid health premiums for employees, unlimited PTO with a 15-day minimum, $1,000 home-office stipend.
+
+BrightAcre is an equal opportunity employer and values diversity.
+'''
+
+[[job]]
+id = "cartographer-contract-meridian-trail"
+type = "cartography"
+grade = 2
+note = ""
+title = "Cartographer (Contract)"
+location = "Remote"
+description = '''
+Meridian Trail Maps publishes waterproof recreation maps and digital basemaps for hikers, paddlers and backcountry skiers. We are a small, independent publisher headquartered in Boulder, Colorado, with contributors on four continents.
+
+We are adding a contract Cartographer to our production team. The work is fully remote and we are happy to work with contractors anywhere in the world as long as you can overlap at least three hours with Mountain Time.
+
+What the work looks like
+• Compile map content from public and licensed sources (hydrography, trails, land ownership, elevation)
+• Generalise and symbolise data to our house style at scales from 1:25,000 to 1:100,000
+• Build shaded relief and contours from elevation models
+• Set type and resolve label conflicts — we care a great deal about how a map reads
+• Prepare print-ready files and tile sets for our mobile app
+• Check your own work and that of fellow cartographers against source data
+
+What we need from you
+• A portfolio of maps you designed (this matters more than your degree)
+• Strong skills in ArcGIS Pro or QGIS, plus Adobe Illustrator or a comparable finishing tool
+• A good eye for hierarchy, colour and typography
+• Understanding of projections, datums and scale
+• Reliable, communicative and able to meet print deadlines
+
+Details
+Six-month contract with likely renewal, 30–40 hours per week, USD 28–36 per hour depending on experience. Paid as an independent contractor; you are responsible for your own taxes and equipment.
+
+To apply, email a short note and portfolio link to maps@meridiantrail.example.
+'''
+
+[[job]]
+id = "gis-platform-engineer-routewise"
+type = "software"
+grade = 0
+note = "backend software engineering role (Java/Kotlin, Kubernetes, React), not GIS production or analysis"
+title = "GIS Platform Engineer"
+location = "Remote - Europe"
+description = '''
+Routewise builds the routing and dispatch platform used by 300+ logistics fleets in Europe. Our Maps team owns everything spatial: map-matching, geocoding, tile serving and ETA prediction.
+
+We're looking for a GIS Platform Engineer to design and run the services behind our map stack.
+
+What you'll work on
+- Design, build and operate high-throughput microservices in Java 21 and Kotlin (Spring Boot, gRPC)
+- Own our vector-tile pipeline and tile servers on Kubernetes (EKS), including autoscaling, observability and on-call
+- Optimise PostgreSQL/PostGIS queries and Kafka stream processors handling 40k position updates per second
+- Contribute React/TypeScript components to the internal map-debugging tools
+- Write Terraform, review pull requests and take part in architecture decisions
+
+What we expect
+- 4+ years of professional software engineering on distributed backend systems
+- Strong Java or Kotlin; solid grasp of data structures, concurrency and API design
+- Production experience with Docker, Kubernetes and CI/CD
+- Experience with spatial indexing (H3, S2, R-trees) or OpenStreetMap data
+- A computer science degree or equivalent practical experience
+
+Nice to have
+- Rust or C++ for performance-critical code
+- Knowledge of routing engines (Valhalla, OSRM, GraphHopper)
+
+What you get
+€75–95k, stock options, 30 days of holiday, remote anywhere in Europe within ±2 hours of CET, team offsites twice a year, a €2,000 learning budget.
+
+Our process: intro call, take-home or live coding exercise (your choice), system-design interview, team chat.
+'''
+
+[[job]]
+id = "web-mapping-technician-opencoast"
+type = "web_mapping"
+grade = 2
+note = ""
+title = "Web Mapping Technician"
+location = "Remote (Europe, Middle East & Africa)"
+description = '''
+OpenCoast Initiative is a non-profit that helps coastal municipalities publish flood, erosion and land-use data in a form residents can actually use. We are funded by European and philanthropic grants and work as a distributed team.
+
+The role
+We need a Web Mapping Technician to prepare geodata and keep our public map viewers running. You will work alongside one front-end developer and two GIS analysts. This is a geodata role with some light scripting, not a software engineering position.
+
+Tasks
+- Prepare and optimise layers for the web: reprojection, simplification, vector and raster tiling, styling
+- Configure and extend our Leaflet and MapLibre viewers (pop-ups, legends, layer switchers, basic JavaScript)
+- Publish 3D point-cloud scenes of surveyed beaches for partner municipalities
+- Maintain layer catalogues and metadata
+- Answer partner questions and write short how-to notes in English and French
+
+Who we're looking for
+- Background in GIS, geomatics or geography with 1–3 years of practical experience
+- Confident in QGIS; comfortable with GDAL command-line tools
+- Able to read and adapt HTML, CSS and JavaScript — you don't need to be a full-stack developer
+- Good English and French; our partners are in France, Morocco, Senegal and Portugal
+- Curious and willing to document what you learn
+
+Conditions
+Full-time or 80%, remote within EMEA time zones, salary band €30–36k adjusted to country of residence, 30 days leave, equipment allowance.
+
+OpenCoast Initiative is an equal opportunities employer.
+'''
+
+[[job]]
+id = "exploration-geologist-fifo-kalgoorlie"
+type = "other_profession"
+grade = 0
+note = "geologist role (drilling supervision, core logging, targeting); GIS is only a supporting tool"
+title = "Exploration Geologist"
+location = "Kalgoorlie, WA, Australia"
+description = '''
+Redgum Minerals is a growing gold explorer with a dominant land position in the Kurnalpi Terrane, 80 km east of Kalgoorlie.
+
+The role
+We are seeking an Exploration Geologist to join our site-based team on an 8 days on / 6 days off FIFO roster from Perth.
+
+Responsibilities
+- Plan and supervise RC and diamond drilling programmes, including rig supervision and safety
+- Log chips and core (lithology, alteration, structure, veining) and manage sampling and QAQC
+- Undertake regolith and outcrop mapping and soil / auger geochemistry surveys
+- Interpret geology, geochemistry and geophysics to generate and rank drill targets
+- Validate data in the geological database and build sections and 3D interpretations in Leapfrog
+- Produce plans and maps in QGIS or ArcGIS for programme approvals and reporting
+- Liaise with the tenement team on expenditure and heritage clearance
+
+Requirements
+- Bachelor of Science in Geology or Earth Science (Honours preferred)
+- 2–5 years of gold exploration experience, preferably in Archaean greenstone terranes
+- Demonstrated core-logging and structural interpretation skills
+- Competent with Leapfrog, Micromine or similar, and with GIS software
+- Manual C-class driver's licence and 4WD experience
+- Eligibility for AIG or AusIMM membership
+
+On offer
+- Attractive salary plus site allowance and superannuation
+- Flights, accommodation and meals provided while on roster
+- Short-term incentive scheme and employee options
+- Support for professional development
+
+Applications close when a suitable candidate is found. Recruitment agencies: we have this one covered, thanks.
+'''
+
+[[job]]
+id = "ingenieur-geomaticien-topo-3d-casablanca"
+type = "geomatics"
+grade = 3
+note = ""
+title = "Ingénieur Géomaticien – Topographie & 3D"
+location = "Casablanca, Maroc"
+description = '''
+Atlas Topo Ingénierie, acteur marocain de référence en topographie, cartographie et relevés 3D, intervient sur de grands chantiers d'infrastructures (LGV, autoroutes, ports, stations de dessalement) au Maroc et en Afrique subsaharienne.
+
+Nous renforçons notre bureau de production à Casablanca et recrutons un Ingénieur Géomaticien.
+
+Description du poste
+Rattaché(e) au Directeur technique, vous assurez le traitement et la valorisation des données acquises par nos équipes terrain :
+- Traitement des levés par drone : aérotriangulation, orthophotos, modèles numériques de terrain
+- Exploitation des données de lasergrammétrie aéroportée et terrestre (assemblage, nettoyage, classification)
+- Élaboration des plans topographiques et restitution sous AutoCAD
+- Mise en place de bases de données géographiques pour les clients et production de cartes
+- Encadrement de deux techniciens et suivi des délais de livraison
+- Rédaction des rapports techniques et des notes méthodologiques
+
+Profil souhaité
+- Ingénieur d'État en géomatique / topographie (IAV, EHTP, ENIT, ESGT ou équivalent)
+- Expérience de 2 à 5 ans en bureau de production
+- Logiciels : Metashape ou Pix4D, CloudCompare, AutoCAD, ArcGIS ou QGIS
+- Des notions de programmation (Python) seraient un plus
+- Français courant, arabe apprécié
+
+Nous proposons
+Un contrat à durée indéterminée, une rémunération motivante, CNSS et assurance maladie complémentaire, ainsi que des perspectives d'évolution rapides au sein d'une structure en forte croissance.
+
+Envoyez votre candidature à rh@atlastopo.example.
+'''
+
+[[job]]
+id = "surface-land-administrator-calgary"
+type = "land_admin"
+grade = 0
+note = "surface lease and land-title administration (agreements, rentals, registrations) with no GIS work"
+title = "Surface Land Administrator"
+location = "Calgary, AB, Canada"
+description = '''
+Whitecap Ridge Energy is an intermediate oil and gas producer with operations in the Montney and Cardium.
+
+We currently have an opportunity for a Surface Land Administrator in our Calgary office, reporting to the Land Manager.
+
+Responsibilities
+- Administer surface leases, rights-of-way, easements and road-use agreements from acquisition through to reclamation and surrender
+- Set up and maintain agreement files in the land system (CS Explorer / Quorum Land); ensure obligations and diary dates are met
+- Process annual rentals, rent reviews and compensation payments to landowners and the Crown
+- Prepare and register caveats, discharges, assignments and notices at Alberta Land Titles
+- Submit and track applications through the AER OneStop and Alberta Crown Land systems (survey plans and LAT reports are prepared by our survey vendor)
+- Respond to landowner, field landman and joint-venture partner inquiries
+- Support acquisitions and divestitures with file reviews and data clean-up
+- Order survey plans and mapping from the geomatics provider as needed
+
+Qualifications
+- Land Administration certificate or diploma (SAIT, Olds College or CAPLA courses)
+- 3+ years of surface land administration experience in oil and gas
+- Thorough understanding of the Surface Rights Act and Public Lands Act
+- Proficiency with a land administration database and MS Excel
+- Detail-oriented with strong organisational skills
+
+Why Whitecap Ridge
+Competitive base salary, bonus and savings plan, flexible benefits, every other Friday off, downtown office with parking subsidy.
+
+Qualified candidates are invited to apply online. We appreciate the interest of all applicants, but only those under consideration will be contacted.
+'''
+
+[[job]]
+id = "operateur-numerisation-cartographique-sfax"
+type = "digitizing"
+grade = 1
+note = ""
+title = "Opérateur(trice) de numérisation cartographique"
+location = "Sfax, Tunisie"
+description = '''
+Carto Services Offshore est une société tunisienne d'externalisation qui produit des données cartographiques pour des clients européens (opérateurs télécoms, éditeurs de cartes, collectivités). Notre plateau de Sfax emploie 120 opérateurs.
+
+Pour faire face à de nouveaux contrats, nous recrutons 15 opérateurs(trices) de numérisation cartographique.
+
+Vos tâches
+- Vectoriser des bâtiments, voies, parcelles et réseaux à partir d'orthophotos et de plans scannés
+- Saisir les attributs selon les spécifications du client
+- Corriger les erreurs signalées par l'équipe de contrôle qualité
+- Respecter les objectifs quotidiens de productivité (nombre d'objets par heure) et de taux d'erreur
+- Renseigner la feuille de suivi de production en fin de poste
+
+Profil
+- Bac+2 ou Bac+3 (géomatique, géographie, topographie, informatique) ; débutants acceptés
+- Connaissance d'un logiciel SIG ou de DAO (QGIS, ArcGIS, AutoCAD)
+- Bonne acuité visuelle, concentration et rapidité d'exécution
+- Compréhension du français écrit
+- Disponibilité pour travailler en équipes alternées (6h-14h / 14h-22h)
+
+Conditions
+- CDD de 12 mois renouvelable, possibilité de CDI
+- Salaire fixe + prime de rendement mensuelle
+- Formation interne de deux semaines aux outils et aux spécifications
+- Transport du personnel assuré, couverture CNSS et assurance groupe
+- Possibilité d'évoluer vers les postes de contrôleur qualité puis de chef d'équipe
+
+Merci d'envoyer votre CV à emploi@cartoservices.example ou de vous présenter à nos bureaux, route de Tunis km 4, du lundi au vendredi.
+'''
+
+[[job]]
+id = "reality-capture-specialist-munich"
+type = "point_cloud"
+grade = 3
+note = ""
+title = "Reality Capture Specialist (Point Clouds / Scan-to-BIM)"
+location = "Munich, Bavaria, Germany"
+description = '''
+Baukontur Digital is a Munich-based digital construction studio. We document existing buildings and industrial plants for architects, owners and general contractors, and turn scans into models that design teams can trust. Our team of 25 comes from eleven countries and our working language is English.
+
+Your tasks
+- Register terrestrial and mobile laser scans and check registration quality
+- Clean, segment and georeference point clouds; prepare deliverables in E57, RCP and LAS
+- Create meshes and as-built 3D models for our BIM modellers and for clients' CAD teams
+- Run deviation analyses between scan and model and document tolerances
+- Coordinate with the scanning crew on coverage and control before they leave site
+- Contribute to our internal standards and automation scripts
+
+Your profile
+- Degree in geomatics, surveying engineering, geodesy or a similar discipline
+- Around 2-4 years of professional practice with point clouds (Leica Cyclone / Register 360, Autodesk ReCap, CloudCompare or comparable)
+- Understanding of what a Revit or CAD user needs from scan data
+- Scripting skills (Python) welcome
+- Structured way of working and very good English
+
+What you can expect
+- Permanent contract, 30 days of holiday
+- Flexible hours and up to two days of mobile work per week
+- Public transport ticket and company pension contribution
+- Budget for training and conferences such as INTERGEO
+
+Interested? Upload your CV and two or three examples of your work through our careers page. Your contact person is Ms. Hartwig, People & Culture.
+'''
+
+[[job]]
+id = "stage-fin-etudes-geomatique-toulouse"
+type = "internship"
+grade = 0
+note = "internship (six-month end-of-studies placement for enrolled students)"
+title = "Stage de fin d'études – Géomatique / SIG (6 mois)"
+location = "Toulouse, Occitanie, France"
+description = '''
+Hydroterra Environnement est un bureau d'études spécialisé dans la gestion de l'eau, les milieux aquatiques et l'adaptation au changement climatique. Notre équipe toulousaine compte 35 ingénieurs et techniciens.
+
+Dans le cadre de notre programme de R&D sur la cartographie des zones humides, nous proposons un stage de fin d'études d'une durée de six mois à compter de février ou mars.
+
+Sujet du stage
+Développement d'une méthode semi-automatique de prélocalisation des zones humides à partir de données LiDAR HD et d'images Sentinel-2.
+
+Vos missions
+- Réaliser un état de l'art des méthodes existantes
+- Calculer des indices topographiques à partir des MNT issus du LiDAR HD de l'IGN
+- Mettre en place une chaîne de traitement sous QGIS et Python
+- Confronter les résultats aux inventaires de terrain
+- Rédiger un rapport de synthèse et présenter les résultats à l'équipe
+
+Profil
+- Étudiant(e) en dernière année d'école d'ingénieurs ou de Master 2 en géomatique, télédétection ou environnement
+- Bonnes bases en SIG et en programmation Python
+- Intérêt pour les problématiques environnementales
+- Convention de stage obligatoire
+
+Modalités
+- Gratification légale en vigueur, titres-restaurant et prise en charge de 50 % de l'abonnement de transport
+- Encadrement par une ingénieure géomaticienne senior
+- Poste basé à Toulouse (Labège), deux jours de télétravail possibles
+
+Pour postuler, envoyez CV, lettre de motivation et relevé de notes à stages@hydroterra.example avant le 15 décembre.
+'''
+
+[[job]]
+id = "civil-3d-technician-cork"
+type = "tool_stretch"
+grade = 1
+note = ""
+title = "Civil 3D Technician"
+location = "Cork, Ireland"
+description = '''
+Moran Deasy Consulting Engineers is an Irish civil and structural practice with offices in Cork, Limerick and Dublin. Our Infrastructure team designs housing developments, greenways, water and wastewater schemes for public and private clients.
+
+We have a vacancy for a Civil 3D Technician in our Cork office.
+
+Main duties
+- Produce civil engineering models and drawings in Autodesk Civil 3D: surfaces, alignments, corridors, grading, pipe networks
+- Prepare road long sections, cross sections, site layout and drainage drawings for planning, tender and construction stages
+- Build existing-ground surfaces from topographical surveys and point clouds
+- Calculate cut and fill volumes and attenuation storage
+- Maintain drawing registers and issue drawings through the common data environment in line with ISO 19650
+- Bring in mapping and constraint data from GIS sources where projects need it
+- Assist engineers with swept-path analysis and sight-line checks
+
+Requirements
+- Level 6/7 qualification in civil engineering, CAD or a related discipline
+- Solid production experience in Civil 3D on roads and drainage design — this is the core tool of the job
+- Good understanding of civil engineering detailing and Irish / UK standards (DMURS, TII)
+- Knowledge of Revit, Navisworks or QGIS is beneficial
+- Fluent English
+
+Benefits
+- Salary commensurate with experience
+- Pension contribution, income protection and 23 days of annual leave plus company days at Christmas
+- Hybrid working after probation
+- We hold trusted-partner status and can support Critical Skills / General Employment Permit applications for suitable overseas candidates
+
+Moran Deasy is an equal opportunities employer.
+'''
+
+[[job]]
+id = "account-executive-geospatial-solutions-dubai"
+type = "sales"
+grade = 0
+note = "sales role carrying a revenue quota for a GIS software distributor"
+title = "Account Executive – Geospatial Solutions"
+location = "Dubai, United Arab Emirates"
+description = '''
+GeoNexa is the authorised distributor of leading GIS, imagery and reality-capture software across the Gulf region, serving more than 900 government and enterprise customers.
+
+We are expanding our commercial team and are hiring an Account Executive to grow our business in the utilities and municipal sectors.
+
+Key responsibilities
+- Own an annual new-business and renewal quota of USD 1.8M
+- Prospect, qualify and close software licence, subscription and services deals
+- Build and maintain a pipeline of at least 3x target in the CRM, with accurate weekly forecasting
+- Run discovery meetings and coordinate demos with pre-sales solution engineers
+- Prepare commercial proposals and tender responses and negotiate contract terms
+- Develop long-term relationships with C-level and departmental decision-makers
+- Represent the company at GITEX, Esri user conferences and partner events
+
+What you need
+- 3+ years of B2B software or technology sales with a record of meeting or exceeding targets
+- Understanding of GIS and its use in government or utilities; a technical GIS background is welcome but this is a selling role
+- Excellent presentation and negotiation skills
+- Fluent English; Arabic strongly preferred
+- Valid UAE driving licence or the ability to obtain one
+
+What's in it for you
+Competitive base salary plus uncapped commission (50/50 split at on-target earnings), car allowance, family medical cover, visa sponsorship and annual air tickets.
+
+Apply with your CV and a summary of your last two years' quota attainment.
+'''
+
+[[job]]
+id = "remote-sensing-analyst-abu-dhabi"
+type = "remote_sensing"
+grade = 1
+note = ""
+title = "Remote Sensing Analyst"
+location = "Abu Dhabi, United Arab Emirates"
+description = '''
+Sahra Space Analytics turns satellite imagery into environmental and agricultural insight for government agencies in the GCC and North Africa.
+
+We are hiring a Remote Sensing Analyst for our Abu Dhabi (Masdar City) office.
+
+What you'll do
+- Process and analyse multispectral and SAR imagery (Sentinel-1/2, Landsat, PlanetScope, commercial VHR)
+- Develop land-cover, crop-type and change-detection products using Google Earth Engine and Python
+- Train and evaluate machine-learning classifiers (random forest, gradient boosting, basic deep-learning segmentation)
+- Run time-series analyses of vegetation, water and urban expansion indicators
+- Validate products against reference data and write accuracy assessments
+- Package results as maps, dashboards and technical notes for clients
+- Support GIS colleagues with data preparation when needed
+
+What we're looking for
+- Master's degree in remote sensing, geoinformatics, geomatics or environmental science
+- Hands-on experience with optical image analysis; SAR experience is a strong plus
+- Proficiency in Python (rasterio, xarray, scikit-learn) and Google Earth Engine
+- Good grounding in GIS (QGIS or ArcGIS Pro)
+- Ability to explain methods clearly in English; Arabic or French is an advantage for our regional projects
+
+What we offer
+- Tax-free salary in line with experience
+- Residence visa and health insurance for you and your family
+- Annual flight allowance and 30 days leave
+- A young, international science team and access to tasking budgets most analysts only dream of
+
+Applications are reviewed on a rolling basis.
+'''
+
+[[job]]
+id = "quantity-surveyor-main-contractor-bristol"
+type = "other_profession"
+grade = 0
+note = "quantity surveyor (construction cost and contract management), unrelated to geospatial work"
+title = "Quantity Surveyor"
+location = "Bristol, England, United Kingdom"
+description = '''
+Harcourt Lyle is a regional main contractor delivering education, healthcare and residential schemes across the South West, with a turnover of £140m.
+
+We are looking for a Quantity Surveyor to join our commercial team in Bristol, working on projects valued between £5m and £25m.
+
+The role
+Reporting to the Managing Surveyor, you will be responsible for the commercial management of one or two live projects from pre-construction to final account.
+
+Duties include
+- Preparing and agreeing interim valuations and applications for payment
+- Procuring subcontract packages, issuing orders and administering subcontract accounts
+- Measuring works from drawings and on site; preparing bills of quantities
+- Managing change control, variations and compensation events under JCT and NEC forms
+- Producing monthly cost value reconciliations (CVRs) and cash-flow forecasts
+- Attending site and client meetings and advising on contractual matters
+- Supporting the survey and setting-out engineers with remeasure queries
+
+About you
+- Degree in Quantity Surveying or Commercial Management (RICS accredited)
+- Experience with a main contractor on building projects
+- Working towards or holding MRICS / MCIOB
+- Sound knowledge of JCT D&B contracts
+- Competent with Excel and estimating / measurement software (CostX, Bluebeam)
+- Full UK driving licence
+
+What we offer
+Salary £45,000–£58,000, car allowance of £5,500, 25 days holiday plus bank holidays, private medical, contributory pension, and funded APC support.
+
+Harcourt Lyle is an equal opportunities employer.
+'''
+
+[[job]]
+id = "gis-analyst-grid-data-hamburg"
+type = "tricky_language"
+grade = 3
+note = ""
+title = "GIS Analyst - Grid Data"
+location = "Hamburg, Germany"
+description = '''
+Nordwind Grid Services plans and documents grid connections for onshore wind and solar parks across northern Europe. Our 60 colleagues in Hamburg come from more than 20 countries.
+
+To support our growing project portfolio we are looking for a GIS Analyst - Grid Data.
+
+Your responsibilities
+- Maintain the spatial records of medium- and high-voltage cable routes, substations and easements in our enterprise GIS
+- Check contractor as-built documentation and CAD drawings against the GIS and resolve differences
+- Prepare route-corridor analyses (land parcels, crossings, protected areas) for new connections
+- Automate recurring data checks and exports with Python
+- Produce maps for permitting documents and landowner negotiations
+- Help define data standards as we migrate to a utility network model
+
+Your profile
+- University degree in geomatics, geoinformatics, geography or similar
+- 2+ years of professional experience with ArcGIS Pro or QGIS, ideally with network or infrastructure data
+- Experience with geodatabases and SQL
+- Structured, reliable way of working
+- Fluent English (our company language). German is a plus but by no means a requirement — we offer free language classes if you'd like to learn
+
+Our offer
+- Permanent position, 40-hour week with flexitime, 30 days of vacation
+- Hybrid model: two office days per week at HafenCity
+- Relocation package and full support with visa and EU Blue Card applications for candidates from outside the EU
+- Subsidised Deutschlandticket and company bike
+
+We look forward to receiving your application (CV only, no cover letter needed) via our careers portal.
+'''
+
+[[job]]
+id = "geospatial-data-analyst-canopi-emea"
+type = "tricky_degree"
+grade = 3
+note = ""
+title = "Geospatial Data Analyst"
+location = "Remote - EMEA"
+description = '''
+Canopi is a climate-tech company measuring forest carbon for landowners and project developers. We combine airborne laser scanning, drone surveys and field plots to produce audited carbon inventories. We are 35 people, remote-first, with hubs in Lisbon and Nairobi.
+
+The role
+You will join the Measurement team as a Geospatial Data Analyst and be responsible for getting raw survey data into analysis-ready shape.
+
+What you'll do
+- Process airborne and UAV laser scanning data: tiling, ground classification, normalisation, canopy height models
+- Generate orthomosaics and surface models from drone imagery
+- Run and maintain batch pipelines (LAStools, PDAL, Python) and track outputs per project
+- Prepare project boundary, stratification and plot layers in QGIS
+- Check deliverables from flight vendors against specification and report issues
+- Document methods for third-party auditors
+
+What we're looking for
+- MSc or PhD in geomatics, remote sensing, forestry, geography or a related field — or a bachelor's with equivalent hands-on experience
+- 2+ years working with LiDAR point clouds outside of coursework
+- Fluency in Python for geospatial processing
+- Attention to detail and good record-keeping
+- Professional English; French or Portuguese is useful for some projects but not required
+
+Practicalities
+- Remote within EMEA (UTC-1 to UTC+3); we hire through local entities or an employer of record in most countries in the region
+- €36–48k depending on experience and location
+- 25 days leave plus local public holidays, learning budget, yearly team retreat
+
+We review applications as they come in. Please include a short note on a point-cloud project you are proud of.
+'''
+
+[[job]]
+id = "technicien-geomaticien-pole-3d-sig-lyon"
+type = "tricky_licence"
+grade = 2
+note = ""
+title = "Technicien(ne) Géomaticien(ne) – Pôle 3D & SIG"
+location = "Lyon, Auvergne-Rhône-Alpes, France"
+description = '''
+Le cabinet Vernay-Roussel, géomètres-experts à Lyon depuis 1962, réunit 28 collaborateurs autour de trois métiers : le foncier, la topographie et la modélisation 3D.
+
+Nous créons un poste de Technicien(ne) Géomaticien(ne) au sein de notre pôle 3D & SIG.
+
+Votre rôle
+Vous travaillez sous la responsabilité du géomètre-expert associé en charge du pôle, qui valide et signe les documents à valeur juridique. Vous n'avez donc pas à être inscrit(e) à l'Ordre : votre mission est technique.
+- Assemblage et nettoyage des nuages de points issus de scanners statiques et mobiles
+- Production de maquettes numériques, plans d'intérieur, coupes et façades pour les architectes et bureaux d'études
+- Traitement des prises de vue par drone (orthophotographies, modèles numériques de surface)
+- Mise à jour du SIG interne du cabinet et réalisation de cartes pour les dossiers d'aménagement
+- Export des livrables aux formats DWG, IFC et SIG
+- Appui ponctuel aux équipes terrain lors de relevés complexes
+
+Votre profil
+- BTS Métiers du géomètre-topographe, licence professionnelle ou diplôme d'ingénieur en géomatique / topographie
+- Deux ans d'expérience minimum sur des missions similaires
+- Pratique d'AutoCAD, d'un logiciel de traitement de nuages de points (Cyclone, RealWorks, CloudCompare) et de QGIS
+- Autonomie, précision et esprit d'équipe
+- Français courant
+
+Ce que nous proposons
+CDI 39 h avec RTT, salaire de 30 à 38 k€ selon expérience, 13e mois, mutuelle, tickets-restaurant, participation aux frais de transport. Le cabinet a déjà accompagné des recrutements hors Union européenne (procédure « passeport talent / salarié qualifié »).
+
+Candidatures : recrutement@vernay-roussel.example
+'''
+
+[[job]]
+id = "gis-land-data-analyst-stakewell-remote"
+type = "tricky_visa"
+grade = 3
+note = ""
+title = "GIS & Land Data Analyst"
+location = "Remote (Worldwide)"
+description = '''
+Stakewell is a small software-and-services company that helps junior mining companies manage their mineral properties. Our analysts prepare claim maps, land-status reports and data rooms for explorers in Canada, the western United States, Australia and West Africa. We have no office; our fourteen people work from eight countries.
+
+We're looking for a GIS & Land Data Analyst.
+
+What you'll be doing
+- Pulling mineral title, land ownership and protected-area data from government registries and keeping client project databases current
+- Mapping claim blocks, checking for overlaps and gaps, and spotting ground that is open or about to come open
+- Producing property maps and figures for technical reports and financing decks
+- Converting between GIS and CAD formats for clients' engineers
+- Writing small Python or Arcade scripts that make recurring updates faster
+- Doing careful QA on your own and colleagues' work before anything goes to a client
+
+What we're looking for
+- Around 2+ years of GIS experience with ArcGIS Pro and/or QGIS
+- Some exposure to mineral tenure, land or cadastral data — any country
+- Clear written English; French is useful for our West African and Québec clients
+- Self-directed and comfortable working asynchronously
+
+A note on location and eligibility
+This position is fully remote. You must have the legal right to work in your own country of residence; we do not need you to hold work authorization for Canada or the US, and we do not require relocation. Team members outside Canada are engaged as contractors and paid in USD or EUR.
+
+Pay: USD 30–42 per hour depending on experience, 30+ hours per week guaranteed, flexible schedule with a daily overlap of two hours with Eastern Time.
+
+Apply at careers@stakewell.example with your CV and two sample maps.
+'''

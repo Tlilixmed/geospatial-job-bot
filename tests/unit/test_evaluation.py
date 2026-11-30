@@ -158,3 +158,17 @@ def test_the_command_prints_the_report(capsys, tmp_path):
     out = capsys.readouterr().out
     assert "postings:" in out and "Precision" in out and "Ranking" in out
     assert main(["evaluate", "--file", str(tmp_path / "missing.toml")]) == 1  # a missing file is said, not skipped
+
+
+HOLDOUT = E.DEFAULT_FILE.with_name("holdout.toml")
+
+
+def test_the_matcher_on_the_hold_out_set():
+    """Postings by an author who never saw the rules. The first, blind run scored precision 90%, recall 94%, ranking 81%
+    and found three mistakes, fixed since: the set now guards those fixes, and no longer measures blind."""
+    cases, overrides = E.load_cases(HOLDOUT)
+    assert len(cases) == 40 and min(len(c.description) for c in cases) >= 600  # real postings' length, boilerplate and all
+    s = E.summarize(E.evaluate(cases, make_settings(), NOW, overrides))
+    assert s["false_negatives"] == [], "a rule change lost a posting that should alert"
+    assert s["false_positives"] == [], "a rule change lets through a posting that must not alert"
+    assert s["ranking"] >= 0.85 and s["ideal_as_high"] >= 0.9

@@ -26,6 +26,7 @@ lever = [
   "tomtom",          # TomTom - maps (18)
   "orbitalsidekick", # Orbital Sidekick - hyperspectral (2)
   "dronedeploy",     # DroneDeploy - drone mapping (0 at last check, board exists)
+  "minesense",       # MineSense, Vancouver - ore sensing for mines; hires mining data analysts (8, checked 2026-11-30)
 ]
 ashby = [
   "iceye",           # ICEYE - SAR satellites (183)
@@ -33,6 +34,8 @@ ashby = [
   "mapbox",          # Mapbox (51)
   "element84",       # Element 84 - geospatial software (3)
   "skywatch",        # SkyWatch, Canada - satellite data (2)
+  "overstory",       # Overstory - vegetation intelligence for utilities from satellite imagery (6, checked 2026-11-30)
+  "sylvera",         # Sylvera - carbon ratings from remote sensing (7, checked 2026-11-30)
 ]
 smartrecruiters = [
   "nearmap",         # Nearmap - aerial imagery (34)
@@ -47,6 +50,7 @@ recruitee = [
   "sweco",           # Sweco Nederland - engineering consultancy (175)
   "tetratech",       # Tetra Tech Netherlands (33)
   "hydrosat",        # Hydrosat - thermal satellite imagery (9)
+  "solutions30",     # Solutions 30 - telecom and fibre field services, France/Benelux (15, checked 2026-11-30)
 ]
 personio = []
 # Workday: paste the public career-site URL, e.g. "https://tenant.wd5.myworkdayjobs.com/External".

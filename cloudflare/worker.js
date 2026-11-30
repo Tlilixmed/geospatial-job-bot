@@ -341,7 +341,11 @@ function viewWhy(index, arg) {
   const bd = job.bd || {};
   const lines = [`<b>${esc(job.t)}</b>${job.c ? ` — ${esc(job.c)}` : ""}`, `Score ${job.s}/100 · ${esc(job.tier)}`,
     `Title ${bd.title || 0} · skills ${bd.tech || 0} · domain ${bd.domain || 0} · tasks ${bd.responsibilities || 0} · location ${bd.location || 0}`];
-  const extras = [["sponsor", "sponsor register"], ["learned", "learned"], ["visa", "visa route"], ["ai", "AI reading"], ["experience", "years asked"], ["temporary", "temporary work"]]
+  const lb = job.lb || {};  // what the scorer says besides the score: the kind of job, how much it could read, where it may be done
+  const kind = [lb.category, lb.confidence ? `confidence ${lb.confidence}` : ""].filter(Boolean).join(" · ");
+  if (kind) lines.push(esc(kind));
+  if (lb.eligibility) lines.push(`📍 ${esc(lb.eligibility)}`);
+  const extras = [["sponsor", "sponsor register"], ["learned", "learned"], ["visa", "visa route"], ["ai", "AI reading"], ["experience", "years asked"], ["temporary", "temporary work"], ["seniority", "level in the title"]]
     .filter(([key]) => bd[key]).map(([key, label]) => `${label} ${bd[key] > 0 ? "+" : ""}${bd[key]}`);
   if (extras.length) lines.push(`Adjustments: ${extras.join(" · ")}`);
   if ((job.why || []).length) lines.push("", "<b>Evidence</b>", ...job.why.map((w) => `• ${esc(w)}`));

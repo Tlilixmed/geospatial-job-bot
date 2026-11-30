@@ -447,6 +447,31 @@ and the step follows from the status on record. `/ask` is wired on both sides.
 - **F107 · the report hid what would have explained this · [fixed]** Each source's seconds now appear in the summary and the table. A quota
   source waiting after failures keeps its reason: "failed 211x" said nothing about why JSearch fails.
 
+### Portfolio-driven round (2026-11-30)
+
+Brief: match on the candidate's demonstrated work (portfolio tliligis.me and CV), not on job titles. Measured on two sets:
+`tests/eval/jobs.toml` (68 postings, written with the rules) and `tests/eval/holdout.toml` (40 postings by an author who never
+saw the rules). Blind run of the hold-out: precision 74% → 90%, recall 78% → 94%, ranking 66% → 81%; its three remaining
+mistakes were then fixed, so it is no longer blind.
+
+- **F108 · profile in code, two descriptions of the candidate · [fixed]** `config/profile.toml`: skills with a level and evidence,
+  read by the scorer and by the AI review.
+- **F109 · the title decided everything · [fixed]** a generic support title over geospatial work in the candidate's tools is lifted.
+- **F110 · a required language, a licence, a doctorate were not read · [fixed]** three rejection codes, golden rows for each.
+- **F111 · Kalgoorlie, WA was Washington; Darwin, NT was Canada; "Télétravail partiel" was remote · [fixed]**
+- **F112 · remote for one country's residents passed; "Remote (US only)" skipped the visa check · [fixed]**
+- **F113 · check-then-put state write, no shrink guard, 40 h of backups · [fixed]** conditional PUT, `state/shrunk/`, 14 daily backups.
+- **F114 · filled jobs alerted, future dates never went stale, reposts of applied jobs alerted · [fixed]** liveness check, date
+  bounds, repost rule (O13 done).
+- **F115 · hide had no reason; learning blamed skills for a wrong country · [fixed]** `/hide code location|level|field`, `/relevant`.
+- **F116 · no utility, telecom or forestry boards; mining only majors · [partly fixed]** 180 employers of those sectors were
+  looked up on the public ATS APIs (2026-11-30). Added: MineSense (Lever), Overstory and Sylvera (Ashby), Solutions 30
+  (Recruitee). Found but not added: CityFibre, Sogetrel, Deutsche Glasfaser, Brightspeed, all on SmartRecruiters, whose API
+  robots.txt says `Disallow: /` (decision 4 of `docs/STRUCTURE.md` is still open). "Hatch" and "Lumos" on Ashby are other
+  companies of the same name. Most mining companies, utilities and survey firms run Workday, Taleo or their own careers site,
+  which a slug guess cannot find: they need their careers URL added by hand to `career_sites` or `[ats] workday`.
+- **Deploy:** the Worker must be pasted again for its new buttons and `/why` labels.
+
 ### Opportunities recorded (not bugs)
 
 - **O1 · inline Yes/No buttons for writes derived from free text, and buttons under digests (`callback_query`) · [partly done]**
