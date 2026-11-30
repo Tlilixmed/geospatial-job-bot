@@ -69,7 +69,7 @@ Invalid configured slugs are listed prominently in the run summary and GitHub st
 | Category | Max | Evidence |
 |---|---|---|
 | Title | 40 | direct role 40 · adjacent role 34 · geospatial title 34 · geo term only 28 · generic title 12 |
-| Technical skills | 25 | **your** skills among those the posting names (`MY_SKILLS` or `/skills`; the built-in list is the CV's), scaled by how much of the posting's list they cover: a posting naming 13 tools of which you have 6 scores on those 6, weighed against the 7 you lack, a missing *required* skill counting more than a missing *nice to have*. Digests show it as "🧰 6/13 skills" |
+| Technical skills | 25 | **your** skills among those the posting names (`MY_SKILLS` or `/skills`; the built-in list is the one in `config/profile.toml`), scaled by how much of the posting's list they cover: a posting naming 13 tools of which you have 6 scores on those 6, weighed against the 7 you lack, a missing *required* skill counting more than a missing *nice to have*. Digests show it as "🧰 6/13 skills" |
 | Domain | 20 | GIS, geomatics, cartography, surveying, cadastral, land/mineral tenure, LiDAR, point clouds, photogrammetry, remote sensing, UAV, utility mapping, telecom/fiber, electric distribution… |
 | Responsibilities | 10 | digitizing, georeferencing, map production, QA/QC, coordinate systems, field data collection… |
 | Location | 5 | remote scope / preferred locations |
@@ -91,7 +91,8 @@ Invalid configured slugs are listed prominently in the run summary and GitHub st
 - **Work authorisation.** Postings that require an existing right to work, citizenship or permanent residency, a security clearance, or that state no visa sponsorship is offered (English and French wording) are rejected with `WORK_AUTHORIZATION_REQUIRED`, unless the job is in one of `HOME_COUNTRIES` (default `Tunisia`) or the posting says sponsorship is available, in which case "Visa sponsorship offered" appears in the evidence and the digest shows 🛂. Disable with `EXCLUDE_WORK_AUTH_REQUIRED=false`.
 - **Rejection codes:** `NO_RELEVANT_TITLE`, `NEGATIVE_TITLE`, `INSUFFICIENT_GEOSPATIAL_SIGNALS`, `LOW_TECHNICAL_RELEVANCE`, `LOCATION_MISMATCH`, `WORK_AUTHORIZATION_REQUIRED`, `EXPERIENCE_GAP`, `LOW_SCORE`.
 - **French postings.** Titles such as "Ingénieur SIG", "Géomaticien", "Topographe", "Cartographe" or "Chargé d'études SIG" and French skill and domain wording (télédétection, photogrammétrie, nuages de points, levés topographiques, "maîtrise de QGIS exigée"…) are recognised alongside English, so Tunisian, Maghreb and Québec sources score properly. Accents are folded before title matching.
-- **Customising.** Edit `geojobbot/matching/profile.py` to add roles, skills, domains or negatives.
+- **Customising.** Two files, kept apart. `config/profile.toml` describes you: each skill with a level (professional, project, working, developing, interest, unknown) and the evidence for it, your years of experience and languages. The scorer counts the first four levels as skills you have, and the AI review is told the levels in words, so a tool with first experience is not taken for a strength. `geojobbot/matching/profile.py` is the vocabulary that recognises a geospatial job: roles, tools, domains, negatives. A missing or malformed profile file stops the bot at start-up; it never scores against an empty profile.
+- **Measuring a change.** `python -m geojobbot evaluate` scores the labelled postings in `tests/eval/jobs.toml` (each graded 0 to 3 by hand) and reports precision, recall, the postings missed and wrongly alerted by name, and how often a better posting outranks a worse one. Add a posting before changing a rule, run it before and after. `tests/unit/test_evaluation.py` records which postings the rules get wrong today and fails when that list moves, in either direction. `--real` measures on the jobs you applied to and hid, where their text is still kept (it needs the bucket). The measure covers the rules only: the visa-route check, the sponsor registers and the AI review come after them.
 
 ### AI second opinion (optional, free)
 
@@ -106,7 +107,7 @@ With a `CLOUDFLARE_AI_TOKEN` secret the bot asks Cloudflare Workers AI (free dai
 - `/ask question` answers a free question from the current matches only ("which pay best?", "compare a3f9c and b2c1d", "which close this week?"), cites job codes, and flags any code it made up;
 - `/pitch code` drafts a short application note in the posting's language from those requirements and your profile.
 
-The scorer stays the authority. Besides the second chance, the only decision the model can take is a veto of a *Possible* match it rates clearly irrelevant (fit ≤ 2, `AI_VETO_POSSIBLE=false` disables it). The veto is judged once, after every other adjustment, so a register bonus can neither resurrect a vetoed job nor arrive too late to save one; High matches and jobs you were already alerted about are never vetoed. Every field is validated and clamped, the run never depends on the service (three failures and it stops calling), and an outage changes nothing about alerts. The candidate profile the model sees is the generic one in `geojobbot/ai/review.py`; override it privately with the `CANDIDATE_PROFILE` secret. The account id is taken from the R2 endpoint, so the token is the only thing to add: Cloudflare dashboard → My Profile → API Tokens → Create Token → template **Workers AI** (Read is enough).
+The scorer stays the authority. Besides the second chance, the only decision the model can take is a veto of a *Possible* match it rates clearly irrelevant (fit ≤ 2, `AI_VETO_POSSIBLE=false` disables it). The veto is judged once, after every other adjustment, so a register bonus can neither resurrect a vetoed job nor arrive too late to save one; High matches and jobs you were already alerted about are never vetoed. Every field is validated and clamped, the run never depends on the service (three failures and it stops calling), and an outage changes nothing about alerts. The candidate profile the model sees is built from `config/profile.toml`, the file the scorer reads; the `CANDIDATE_PROFILE` secret, when set, replaces that text privately. The account id is taken from the R2 endpoint, so the token is the only thing to add: Cloudflare dashboard → My Profile → API Tokens → Create Token → template **Workers AI** (Read is enough).
 
 ### Official visa-sponsor registers
 
@@ -432,6 +433,7 @@ DRY_RUN=true python -m geojobbot run
 python -m geojobbot validate-sources                          # exit 3 if any configured source is invalid
 python -m geojobbot diagnose "https://boards.greenhouse.io/<company>/jobs/<id>"   # why did/didn't this match?
 python -m geojobbot score --title "GIS Technician" --description-file job.txt --location "Remote - Canada"
+python -m geojobbot evaluate --verbose                        # the matcher on the labelled postings (tests/eval/jobs.toml)
 python -m geojobbot inspect                                   # state overview (reads R2 if configured)
 python -m geojobbot inspect --job "lidar"                     # search stored jobs
 python -m geojobbot inspect --boards INVALID                  # boards the ATS says do not exist
@@ -496,7 +498,7 @@ In a dry run, alerts are printed rather than sent and no state is written, unles
 | `VISA_PATHS`, `MY_LANGUAGES` | `true`, `English,French,Arabic` | visa-route check (`config/visa_paths.toml`) · languages that open routes such as Francophone Mobility |
 | `PROSPECTS_PER_RUN` | `10` | employers looked up on the public ATS APIs per run (`0` = off) |
 | `FRANCETRAVAIL_CLIENT_ID`, `FRANCETRAVAIL_CLIENT_SECRET` | empty | enables France Travail (free application at francetravail.io, API *Offres d'emploi v2*) |
-| `MONTHLY_RADAR`, `MY_SKILLS` | `true`, built-in list | monthly skills radar · your skills, comma-separated (`/skills` overrides) |
+| `MONTHLY_RADAR`, `MY_SKILLS` | `true`, `config/profile.toml` | monthly skills radar · your skills, comma-separated (`/skills` overrides) |
 | `MARKET_SIGNALS` | `true` | daily check of World Bank procurement notices for geospatial work |
 | `CLOUDFLARE_AI_TOKEN`, `AI_REVIEWS_PER_RUN`, `AI_VETO_POSSIBLE`, `CANDIDATE_PROFILE` | empty, `40`, `true`, built-in | Workers AI second opinion, veto of clearly irrelevant Possible matches, `/pitch`, `/prep`, `/approach`, `/ask` |
 | `AI_MODELS`, `AI_MODEL` | gpt-oss-120b, gemma-4-26b, llama-3.1-8b | models tried in order (comma-separated); `AI_MODEL` puts one model first |
@@ -524,7 +526,7 @@ In a dry run, alerts are printed rather than sent and no state is written, unles
   - `2` — every enabled source failed, usually a network problem.
 - **A job you expected didn't arrive.** Run `python -m geojobbot diagnose <url>` for the full breakdown and rejection reasons, or `inspect --run diag --grep "<title>"` to see how it scored in the last run.
 - **Invalid slugs** are listed each run. Use `inspect --boards INVALID` to see all of them, including discovered boards, which are re-checked after 60 days.
-- **Too many or too few alerts.** Adjust the thresholds, `NOTIFY_POSSIBLE`, `EXTRA_NEGATIVE_TITLES`, or the location variables. Add missing skills or roles in `profile.py`.
+- **Too many or too few alerts.** Adjust the thresholds, `NOTIFY_POSSIBLE`, `EXTRA_NEGATIVE_TITLES`, or the location variables. Add missing skills in `config/profile.toml` and missing roles in `profile.py`.
 - **Recovering state.** Copy an object from `state/backups/` over `state/state.json.gz`, e.g. with `rclone` or `aws s3 cp --endpoint-url $R2_ENDPOINT_URL`. If a `conflicts/` object appears, two writers overlapped: inspect both, keep the one you want and delete the other.
 - **Resetting everything.** Delete `state/` in the bucket (backups included) **and** `runs/`, or set `ALLOW_STATE_RESET=true` for one run: a missing state while `runs/` still holds reports is treated as data loss and the run refuses to start fresh, because doing so would re-alert every job. The next run is then a first run, with alerts capped by `MAX_ALERTS_PER_RUN`.
 - **Adding a site-specific extractor.** Call `register_site_adapter(host_regex, func)` in `geojobbot/scrapers/generic.py`.
@@ -556,7 +558,8 @@ In a dry run, alerts are printed rather than sent and no state is written, unles
 geojobbot/
   config.py              settings from env + config/sources.toml
   models.py              RawJob, JobRecord, SourceResult, source priorities
-  main.py                CLI (run, validate-sources, diagnose, score, inspect, self-tests)
+  main.py                CLI (run, validate-sources, diagnose, score, evaluate, inspect, self-tests)
+  evaluation.py          precision, recall and ranking of the matcher on labelled postings
   core/pipeline.py       orchestration, isolation, alerts, artifacts
   core/fusion.py         identity keys, grouping, field fusion
   core/jobs.py           state merge, change detection, alert selection, pruning
@@ -575,6 +578,7 @@ geojobbot/
   insights/timing.py     application deadlines, closing-soon reminders, reposts
   insights/yields.py     which sources earn their keep
   ai/                    Workers AI client, job review, /pitch
+  matching/candidate.py  loads config/profile.toml: the candidate's skills, levels and evidence
   matching/profile.py    roles, skills, domains, negatives (edit me)
   matching/matcher.py    deterministic scorer
   scrapers/base.py       Backend interface, RunContext, page queue
@@ -592,7 +596,9 @@ geojobbot/
   utils/                 http (retries/rate limits), robots, urls, location, dates, text
 cloudflare/worker.js     Telegram webhook: instant replies from R2, hand-over to the commands workflow
 config/sources.toml
+config/profile.toml      the candidate: skills with a level and its evidence, years, languages (edit me)
 tests/unit/              offline tests (mock HTTP, fake R2, fake Telegram)
+tests/eval/jobs.toml     labelled postings for `python -m geojobbot evaluate`
 tests/worker/            Worker tests (node --test, fake R2 / Telegram / GitHub / AI)
 tests/integration/       live tests (RUN_LIVE_TESTS=1)
 .github/workflows/       scraper.yml (every 2 hours), commands.yml, tests.yml

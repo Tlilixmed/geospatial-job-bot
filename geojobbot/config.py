@@ -9,7 +9,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .matching.profile import MatchConfig
+from .matching.profile import CANDIDATE, CANDIDATE_YEARS, MatchConfig
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -157,18 +157,19 @@ class Settings:
     ai_time_budget_s: int = 420          # the reviews stop here even with budget left: a slow model must not eat the run
     ai_second_chances_per_run: int = 5   # near misses (a few points under Possible) the AI reads as well
     ai_second_chance_margin: int = 8
-    candidate_profile: str = ""  # empty = the built-in profile in geojobbot/ai/review.py
+    candidate_profile: str = ""  # empty = the text built from config/profile.toml (geojobbot/ai/review.py)
     reliefweb_appname: str | None = None  # approved app name from ReliefWeb (free): UN/NGO jobs, hired internationally
     weekly_summary: bool = True
-    my_skills: list[str] = field(default_factory=list)  # empty = the list in insights/radar.py
-    my_experience_years: int = 3  # postings asking for many more years are marked down or rejected (MY_EXPERIENCE_YEARS)
+    my_skills: list[str] = field(default_factory=list)  # empty = the skills in config/profile.toml
+    # from config/profile.toml; postings asking for many more years are marked down or rejected (MY_EXPERIENCE_YEARS)
+    my_experience_years: int = CANDIDATE_YEARS
     monthly_radar: bool = True
     market_signals: bool = True  # World Bank procurement: geospatial awards, consultancies, tenders
     sponsor_registers: bool = True  # UK / Canada / Netherlands official sponsor registers, refreshed weekly
     prospects_per_run: int = 10  # employers looked up per run on the public ATS APIs (insights/prospects.py); 0 = off
     visa_penalty: int = 12  # points lost when the visa route is hard or blocked and nothing says the employer sponsors; 0 = label only
     visa_paths: bool = True  # per-job check against config/visa_paths.toml (licence, salary minimum, occupation)
-    my_languages: list[str] = field(default_factory=lambda: ["English", "French", "Arabic"])  # opens language-based routes
+    my_languages: list[str] = field(default_factory=lambda: list(CANDIDATE.languages))  # opens language-based routes (MY_LANGUAGES)
     # JSearch (RapidAPI): "query@country" entries rotated across runs, JSEARCH_REQUESTS_PER_RUN per run.
     # The free tier allows 200 requests/month: one per 4-hourly run stays inside it.
     jsearch_api_key: str | None = None

@@ -4,6 +4,7 @@
   python -m geojobbot validate-sources    check every configured ATS board / career site / feed
   python -m geojobbot diagnose URL        fetch one public URL, extract and explain the score
   python -m geojobbot score --title T [--description-file F] [--location L]   offline scoring
+  python -m geojobbot evaluate [--file F] [--verbose] [--real]   measure the matcher on labelled postings (tests/eval/jobs.toml)
   python -m geojobbot inspect [--job Q] [--sources] [--boards STATUS] [--run latest [--grep Q]]
   python -m geojobbot selftest-r2         live R2 round-trip under selftest/ (never touches state)
   python -m geojobbot selftest-telegram   send one test message
@@ -163,6 +164,32 @@ def cmd_score(settings, args) -> int:
     return 0
 
 
+def cmd_evaluate(settings, args) -> int:
+    """Precision, recall and ranking of the matcher on the labelled postings, or on the owner's own decisions."""
+    from . import evaluation
+    now = utcnow()
+    try:
+        if args.real:  # read-only: the jobs applied to and hidden, scored again from the kept text
+            from .core.descriptions import DescriptionStore
+            from .core.prefs import apply_prefs, load_prefs
+            manager = StateManager(build_store(settings), settings.state_prefix)
+            prefs = load_prefs(manager)
+            apply_prefs(settings, prefs)
+            cases, skipped = evaluation.real_cases(manager.peek().get("jobs") or {}, prefs, DescriptionStore.load(manager))
+            print(f"{len(cases)} of your decisions can be scored again; {skipped} have no kept text")
+            if not cases:
+                return 1
+            outcomes = evaluation.evaluate(cases, settings, now)
+        else:
+            cases, overrides = evaluation.load_cases(args.file)
+            outcomes = evaluation.evaluate(cases, settings, now, overrides)
+    except (ConfigError, OSError, ValueError) as exc:
+        print(exc)
+        return 1
+    print(evaluation.format_report(outcomes, verbose=args.verbose))
+    return 0
+
+
 def cmd_inspect(settings, args) -> int:
     try:
         store = build_store(settings)
@@ -313,6 +340,10 @@ def main(argv=None) -> int:
     p.add_argument("--title", required=True)
     p.add_argument("--description-file")
     p.add_argument("--location")
+    p = sub.add_parser("evaluate")
+    p.add_argument("--file", help="labelled postings (default: tests/eval/jobs.toml)")
+    p.add_argument("--verbose", action="store_true", help="list every posting with its score")
+    p.add_argument("--real", action="store_true", help="measure on the jobs you applied to and hid (needs the bucket)")
     p = sub.add_parser("inspect")
     p.add_argument("--job")
     p.add_argument("--sources", action="store_true")
@@ -332,7 +363,7 @@ def main(argv=None) -> int:
         return 1
     _setup_logging(settings)
     handlers = {"run": cmd_run, None: cmd_run, "validate-sources": cmd_validate, "diagnose": cmd_diagnose,
-                "score": cmd_score, "inspect": cmd_inspect, "selftest-r2": cmd_selftest_r2,
+                "score": cmd_score, "evaluate": cmd_evaluate, "inspect": cmd_inspect, "selftest-r2": cmd_selftest_r2,
                 "selftest-telegram": cmd_selftest_telegram, "set-commands": cmd_set_commands, "commands": cmd_commands}
     return handlers[args.command](settings, args)
 

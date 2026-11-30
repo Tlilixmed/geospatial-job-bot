@@ -1,0 +1,198 @@
+# The candidate: what the bot knows about the person it searches for.
+#
+# This file holds facts about the candidate and nothing else. The vocabulary that recognises a geospatial job (titles,
+# tools, domains) stays in geojobbot/matching/profile.py. The scorer and the AI review both read this file, so a skill
+# is described once. Sources: the portfolio https://tliligis.me, the CV published there, and the candidate's own answers.
+#
+# Every skill has a level, and a level needs evidence:
+#   professional  used in paid work, with a result to show
+#   project       used in a finished project of the candidate's own
+#   working       used alongside other work, without a project built on it
+#   developing    first experience or some knowledge
+#   interest      wanted, not yet practised
+#   unknown       named somewhere, no evidence either way
+# The scorer counts professional, project, working and developing skills as skills the candidate has; interest and
+# unknown are not counted. Never raise a level without adding the evidence for it.
+#
+# `name` is the name the matcher reports (TECH_SKILLS in geojobbot/matching/profile.py). A skill the matcher has no
+# term for carries `matcher = false`: it is told to the AI review and does not change a score. `label` is how the
+# skill is worded for the AI when the matcher's name is too broad.
+#
+# In production, /skills in Telegram replaces this list until /skills reset, and the CANDIDATE_PROFILE secret replaces
+# the text the AI reads. MY_EXPERIENCE_YEARS and MY_LANGUAGES override the two values below.
+
+[candidate]
+headline = "Geomatics engineer"
+experience_years = 3  # professional experience since December 2023
+languages = ["Arabic", "French", "English"]
+summary = """
+Now processes and registers laser-scan and photogrammetric point clouds into meshes and 3D models for BIM, CAD and GIS \
+teams. Before that: airborne LiDAR classification and DTM/DSM production, drone photogrammetry (ground control, dense \
+clouds, orthomosaics), cadastral digitization with QA/QC, fibre-optic and electrical network data in Smallworld checked \
+against AutoCAD plans, and a year as team lead designing a municipal geodatabase with domains, attribute rules and \
+Python ETL. Freelance GIS for mineral exploration: mineral tenure and claim maps, claim overlap checks, open ground \
+for staking, land status, GIS to CAD conversion and datum transformations.\
+"""
+education = "Engineering diploma in geomatics and topography (2023)."
+preferences = """
+Based in Tunisia; will relocate anywhere if the employer sponsors the visa, or work remotely. Looks for GIS, geomatics, \
+LiDAR, photogrammetry, cartography and GIS automation roles, in mining and exploration, utilities, engineering and \
+municipalities among others. Not interested in internships, pure sales, senior management, or land-title \
+administration (landman, land administrator) without GIS work.\
+"""
+
+# ---------------------------------------------------------------- employment (from the CV)
+
+[[experience]]
+employer = "EagleProjects Tunisia"
+role = "Geomatic Specialist"
+start = "2026-07"
+end = ""  # current
+work = "Point-cloud registration, cleaning and georeferencing; 3D models, meshes and surfaces; work with BIM, CAD and GIS teams."
+
+[[experience]]
+employer = "WOLO Engineering"
+role = "Team Lead"
+start = "2025-12"
+end = "2026-12"
+work = "Led the design and deployment of a cartographic geodatabase in ArcGIS Pro: data dictionaries, validation pipelines, restitution deliverables."
+
+[[experience]]
+employer = "WOLO Engineering"
+role = "Cartographic Study Specialist"
+start = "2023-12"
+end = "2025-12"
+work = "LiDAR classification (MicroStation, TerraScan), Metashape photogrammetry, Smallworld network data, digitization from drone imagery."
+
+[[experience]]
+employer = "Freelance"
+role = "GIS Consultant, mineral exploration"
+start = "2025-11"
+end = ""  # current
+work = "Tenure and claim maps, staking opportunities and claim overlaps (PLSS, BLM, Crown grants, LTSA), GIS to CAD plans, Python toolboxes."
+
+# ---------------------------------------------------------------- skills the matcher scores
+
+[[skills]]
+name = "ArcGIS Pro"
+level = "professional"
+evidence = "Municipal geodatabase of about 100 feature classes (portfolio case study); team lead at WOLO; freelance tenure mapping."
+
+[[skills]]
+name = "ArcGIS"
+level = "professional"
+evidence = "The ArcGIS family, through ArcGIS Pro and ArcMap."
+
+[[skills]]
+name = "ArcMap"
+level = "professional"
+evidence = "Stated by the candidate as advanced (2026-11-30). Not shown on the portfolio or the CV."
+
+[[skills]]
+name = "QGIS"
+level = "professional"
+evidence = "Cadastral digitization for 40+ municipalities (portfolio case study); 'QGIS (advanced)' on the CV."
+
+[[skills]]
+name = "Python"
+level = "professional"
+evidence = "Geodatabase ETL toolbox and migration of 10+ years of data; LAS validation scripts; ArcGIS toolboxes for freelance work."
+
+[[skills]]
+name = "Arcade"
+level = "professional"
+evidence = "Attribute rules for validation and calculated attributes in the municipal geodatabase (portfolio case study)."
+
+[[skills]]
+name = "Spatial databases"
+label = "geodatabase design (domains, subtypes, versioned editing)"
+level = "professional"
+evidence = "Enterprise geodatabase on SQL Server with coded domains, subtypes and versioned multi-user editing (portfolio case study)."
+
+[[skills]]
+name = "AutoCAD"
+level = "professional"
+evidence = "Network data cross-checked against AutoCAD plans; GIS to CAD plans for exploration clients; a LISP UTM grid generator (CV)."
+
+[[skills]]
+name = "MicroStation"
+level = "professional"
+evidence = "LiDAR preprocessing macros and classification at WOLO (portfolio case study)."
+
+[[skills]]
+name = "TerraScan"
+level = "professional"
+evidence = "Ground, vegetation and building classification across several flight missions; DTM/DSM delivery (portfolio case study)."
+
+[[skills]]
+name = "Agisoft Metashape"
+level = "professional"
+evidence = "Ground control, dense clouds, DTM/DSM and orthomosaics at WOLO (CV); Metashape Professional training, 2022."
+
+[[skills]]
+name = "Smallworld"
+level = "professional"
+evidence = "500+ km of fibre and electrical network, 500,000+ connections, updated in Smallworld GE (portfolio case study)."
+
+[[skills]]
+name = "SQL"
+level = "working"
+evidence = "SQL Server behind the municipal geodatabase; the D1 (SQLite) schema of the portfolio site."
+
+[[skills]]
+name = "PyQGIS"
+level = "project"
+evidence = "A QGIS plugin for rule-based bulk attribute editing (portfolio case study)."
+
+[[skills]]
+name = "CloudCompare/LAStools"
+label = "LAStools and laspy"
+level = "project"
+evidence = "LAS File Manager: splits and merges LAS files with LAStools (CV); laspy validation scripts (portfolio case study)."
+
+[[skills]]
+name = "GeoJSON"
+level = "project"
+evidence = "GeoJSON layers published on the portfolio's project map, with attribute whitelisting."
+
+[[skills]]
+name = "Web mapping libraries"
+label = "Leaflet web maps and a Potree point-cloud viewer"
+level = "project"
+evidence = "The portfolio site: a Leaflet project map and a Potree 3D viewer, built by the candidate."
+
+[[skills]]
+name = "ArcPy"
+level = "developing"
+evidence = "Custom ArcGIS toolboxes in Python (CV); the candidate rates it as first experience (2026-11-30)."
+
+[[skills]]
+name = "FME"
+level = "developing"
+evidence = "Listed on the CV; the candidate rates it as first experience (2026-11-30). No project shown."
+
+[[skills]]
+name = "PostGIS"
+level = "developing"
+evidence = "The candidate rates it as some knowledge (2026-11-30). No project shown."
+
+# ---------------------------------------------------------------- skills the matcher has no term for (told to the AI only)
+
+[[skills]]
+name = "JavaScript"
+label = "JavaScript for web maps (not a full-stack developer)"
+level = "project"
+matcher = false
+evidence = "The portfolio site's front end, admin panel and Cloudflare Worker API."
+
+[[skills]]
+name = "Civil 3D / Covadis"
+level = "developing"
+matcher = false
+evidence = "The candidate rates it as first experience (2026-11-30). Not on the portfolio or the CV."
+
+[[skills]]
+name = "GNSS field surveying"
+level = "developing"
+matcher = false
+evidence = "Part of the geomatics and topography degree; the candidate rates it as first experience (2026-11-30)."

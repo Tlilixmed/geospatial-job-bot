@@ -5,12 +5,15 @@ from geojobbot.matching import matcher as M
 from geojobbot.matching.profile import MatchConfig
 
 REMOTE = {"remote": True, "remote_scope": None}
+# A fixed skill list for the tests of how skills are counted: they must not move when config/profile.toml does.
+SKILLS = ["ArcGIS Pro", "ArcGIS", "QGIS", "Python", "ArcPy", "AutoCAD", "MicroStation", "FME", "TerraScan", "Smallworld",
+          "Agisoft Metashape", "CloudCompare/LAStools", "Spatial databases"]
 
 
 def test_strong_gis_job_is_high_with_evidence():
-    r = M.score_job("GIS Analyst", GIS_DESCRIPTION, REMOTE)
+    r = M.score_job("GIS Analyst", GIS_DESCRIPTION, REMOTE, MatchConfig(my_skills=SKILLS))
     assert r.tier == "high" and r.score >= 70
-    assert r.breakdown["title"] == 40 and r.breakdown["tech"] == 23  # PostGIS is asked for and not on the candidate's list
+    assert r.breakdown["title"] == 40 and r.breakdown["tech"] == 23  # PostGIS is asked for and not on this skill list
     names = r.skill_names
     assert "ArcGIS Pro" in names and "ArcPy" in names and "FME" in names and "PostGIS" in names
     assert "ArcGIS" not in names  # "ArcGIS Pro" must not double count as "ArcGIS"
@@ -252,7 +255,7 @@ def test_the_skills_part_counts_the_candidates_skills_not_every_skill_a_posting_
 
     many = ("We use ArcGIS Pro, QGIS, Python, FME, AutoCAD and MicroStation daily. Required: PostGIS, SQL, GDAL/OGR, "
             "GeoPandas, Google Earth Engine, Leaflet and STAC catalogs with Cloud Optimized GeoTIFFs. ") * 3
-    lacking = M.score_job("GIS Analyst", many, REMOTE)
+    lacking = M.score_job("GIS Analyst", many, REMOTE, MatchConfig(my_skills=SKILLS))
     owning = M.score_job("GIS Analyst", many, REMOTE, MatchConfig(my_skills=[h.canonical for h in lacking.skills]))
     assert owning.breakdown["tech"] == 25 and lacking.breakdown["tech"] < 15  # 6 of 13 is not a full match
     assert owning.score - lacking.score == owning.breakdown["tech"] - lacking.breakdown["tech"]
@@ -261,7 +264,8 @@ def test_the_skills_part_counts_the_candidates_skills_not_every_skill_a_posting_
     preferred = M.score_job("GIS Analyst", ("ArcGIS Pro required; PostGIS is a plus. " + GIS_DESCRIPTION[:400]) * 2, REMOTE)
     assert M.skill_points(required.skills, [], 25) <= M.skill_points(preferred.skills, [], 25)
     # nothing of yours in it: no skills points at all
-    assert M.score_job("GIS Analyst", ("Daily work in PostGIS, SQL and GeoPandas. " * 12), REMOTE).breakdown["tech"] == 0
+    assert M.score_job("GIS Analyst", ("Daily work in PostGIS, SQL and GeoPandas. " * 12), REMOTE,
+                       MatchConfig(my_skills=SKILLS)).breakdown["tech"] == 0
     # ArcGIS Pro covers ArcMap
     assert "arcmap" in M.owned_skills(["ArcGIS Pro"]) and "arcmap" not in M.owned_skills(["QGIS"])
 
@@ -350,7 +354,7 @@ def test_coverage_decides_the_skills_part():
     silent = M.score_job("GIS Analyst", "Maintain the municipal base map and help colleagues. " + filler, REMOTE)
     assert silent.breakdown["tech"] == 6 and silent.skill_fit == (0, 0)                        # naming nothing is no evidence against
     assert M.score_job("GIS Analyst", "", REMOTE).breakdown["tech"] == 0                       # no text at all: nothing to credit
-    lacking = M.score_job("GIS Analyst", "Daily work in PostGIS, SQL and GeoPandas. " + filler, REMOTE)
+    lacking = M.score_job("GIS Analyst", "Daily work in PostGIS, SQL and GeoPandas. " + filler, REMOTE, MatchConfig(my_skills=SKILLS))
     assert lacking.breakdown["tech"] == 0                                                      # all it names, you lack
 
 

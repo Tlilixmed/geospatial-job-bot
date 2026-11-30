@@ -1,0 +1,804 @@
+# Labelled postings for measuring the matcher: python -m geojobbot evaluate
+#
+# Every posting is invented for this file, written to read like a real one. `grade` is the answer the candidate would give:
+#   3  ideal: should alert, ideally as High
+#   2  good: should alert (High or Possible)
+#   1  marginal: either answer is acceptable, so it counts for the ranking only
+#   0  not for this candidate: must not alert
+# `reason` (grade 0 only) is the rejection the bot should give. `posted_days_ago` and `source_type` turn a posting into
+# an old one, to check that a stale advert does not alert. Add a posting BEFORE changing a matching rule, and keep each
+# description above 300 characters: shorter ones are scored as "title only".
+#
+# Owner's decisions recorded here (2026-11-30):
+#   - land-title work with no GIS in the title (Landman, Land Administrator) is not wanted: grade 0
+#   - a job that is remote within a region (Europe, EMEA) counts as reachable unless the posting restricts it
+
+[settings]  # the workflow's values (.github/workflows/scraper.yml), so a local run measures what production does
+accepted_remote_scopes = ["Worldwide", "EMEA", "Africa", "MENA", "Middle East", "Europe", "Americas"]
+
+# ---------------------------------------------------------------- 1. mining GIS and mineral tenure
+
+[[job]]
+id = "mining-gis-analyst-bc"
+type = "mining_gis"
+grade = 3
+title = "GIS Analyst - Mineral Exploration"
+location = "Vancouver, BC, Canada"
+description = '''
+Our exploration team needs a GIS Analyst to maintain the mineral tenure database, map mineral claims and crown grants,
+detect claim overlaps, identify open ground for staking and produce exploration maps. You will work in ArcGIS Pro and
+QGIS, automate geoprocessing with Python, integrate MINFILE mineral occurrences and geology layers, and prepare figures
+for technical reports. 2+ years of GIS experience. We support work permits for the right candidate.
+'''
+
+[[job]]
+id = "mining-gis-analyst-perth"
+type = "mining_gis"
+grade = 3
+title = "Mining GIS Analyst"
+location = "Perth, Western Australia, Australia"
+description = '''
+Join the geoscience group of a mid-tier gold producer. You will manage tenement and exploration licence layers, compile
+drillhole collars, geology and geochemistry into the spatial database, produce maps for the exploration and mine
+planning teams in ArcGIS Pro, and write Python scripts to automate routine data loads and quality checks. Two to three
+years of GIS experience in mining or exploration. Visa sponsorship is available for skilled applicants.
+'''
+
+[[job]]
+id = "exploration-gis-specialist"
+type = "mining_gis"
+grade = 3
+title = "Exploration GIS Specialist"
+location = "Toronto, ON, Canada"
+description = '''
+A junior explorer with projects in Ontario, Quebec and Nevada is hiring an Exploration GIS Specialist. Compile public
+geoscience data, claim maps and historic drill results, check land status and ownership around our properties, flag
+overlapping claims and staking opportunities, and produce property-scale and regional maps in QGIS and ArcGIS Pro.
+Experience with coordinate systems, datum conversions and GIS to CAD exports is required. 2 years of experience.
+'''
+
+[[job]]
+id = "mineral-tenure-analyst"
+type = "mining_gis"
+grade = 3
+note = "The brief's own example: no GIS in the title, tenure and mapping in the work."
+title = "Mineral Tenure Analyst"
+location = "Vancouver, BC, Canada"
+description = '''
+Manage the company's mineral tenure portfolio in British Columbia and Yukon: track claim expiry dates, maintain the
+tenure database, review crown land and private land status, reverted crown grants and surface rights, and prepare land
+status maps in ArcGIS Pro. You will run claim overlap checks with spatial analysis, support staking programs with open
+ground maps and keep the GIS layers current. 2 years of experience with mineral tenure and GIS.
+'''
+
+[[job]]
+id = "mineral-land-analyst-us"
+type = "mining_gis"
+grade = 2
+title = "Mineral Land Analyst"
+location = "Denver, Colorado, USA"
+description = '''
+Support the land group of a critical-minerals company. Map unpatented mining claims on BLM land from PLSS legal
+descriptions, maintain the claim and lease geodatabase in ArcGIS Pro, check new stakings for overlaps with third-party
+claims, and produce land status maps and exhibits for agreements. Python or ModelBuilder automation of the claim
+mapping workflow is an asset. 2+ years of GIS experience in mining, oil and gas or land management.
+'''
+
+[[job]]
+id = "geospatial-analyst-natural-resources"
+type = "mining_gis"
+grade = 3
+title = "Geospatial Analyst - Natural Resources"
+location = "Quebec City, QC, Canada"
+description = '''
+Provincial natural-resources consultancy seeks a bilingual (French and English) Geospatial Analyst. Build and maintain
+geodatabases of mining titles, exploration permits and geological mapping, perform spatial analysis for prospectivity
+studies, produce cartographic layouts for technical reports, and automate data validation with Python. ArcGIS Pro and
+QGIS required. 2 to 4 years of experience.
+'''
+
+[[job]]
+id = "exploration-data-analyst"
+type = "mining_gis"
+grade = 2
+note = "Generic title, mining GIS work throughout."
+title = "Exploration Data Analyst"
+location = "Perth, Western Australia, Australia"
+description = '''
+Compile drillhole, geochemistry and geology datasets, manage tenement data and exploration licences, produce maps and
+figures in QGIS and ArcGIS Pro, run prospectivity analysis and maintain the spatial database with Python and SQL. You
+will check data quality before every resource update and support the geologists with spatial queries. 2+ years of
+experience in mineral exploration.
+'''
+
+# ---------------------------------------------------------------- 2. conventional GIS
+
+[[job]]
+id = "gis-analyst-municipal"
+type = "gis_analyst"
+grade = 3
+title = "GIS Analyst"
+location = "Lyon, France"
+description = '''
+Maintain the municipal geodatabase, edit features in ArcGIS Pro, produce thematic maps, perform spatial analysis and
+quality control of spatial data for the planning, roads and utilities departments. You will define coded domains and
+attribute rules, document the data model and train departmental editors. Experience with ArcGIS Pro and SQL required;
+Python is an asset. 2 years of experience. French required.
+'''
+
+[[job]]
+id = "geomaticien-collectivite"
+type = "gis_analyst"
+grade = 3
+title = "Géomaticien (H/F)"
+location = "Nantes, France"
+description = '''
+Au sein du service SIG de la métropole, vous administrez les bases de données géographiques, assurez l'intégration et le
+contrôle qualité des données, réalisez des analyses spatiales et des cartes thématiques pour les services métiers, et
+automatisez les traitements avec Python et FME. Maîtrise de QGIS et d'ArcGIS Pro exigée. Expérience de 2 ans minimum.
+CDI, poste basé à Nantes.
+'''
+
+[[job]]
+id = "gis-specialist-gulf"
+type = "gis_analyst"
+grade = 3
+title = "GIS Specialist"
+location = "Dubai, United Arab Emirates"
+description = '''
+Engineering consultancy requires a GIS Specialist for infrastructure master-planning projects. Build project
+geodatabases, convert CAD drawings to GIS, run spatial analysis, produce map books and maintain data standards across
+the delivery team. ArcGIS Pro, AutoCAD and Python are required. 3 years of experience. The company provides the
+employment visa and residence permit.
+'''
+
+[[job]]
+id = "gis-technician-tunis"
+type = "gis_analyst"
+grade = 2
+title = "Technicien SIG"
+location = "Tunis, Tunisie"
+description = '''
+Bureau d'études recherche un technicien SIG pour la mise à jour des bases de données géographiques, la production
+cartographique, le géoréférencement de plans et le contrôle qualité des données sous QGIS et ArcGIS. Connaissance
+d'AutoCAD souhaitée. Vous participerez aux projets de cartographie urbaine et de réseaux. Expérience de 1 à 3 ans.
+'''
+
+[[job]]
+id = "spatial-data-analyst-remote"
+type = "gis_analyst"
+grade = 3
+title = "Spatial Data Analyst"
+location = "Remote - Worldwide"
+description = '''
+Fully remote, work from anywhere. Clean, validate and integrate spatial datasets from many countries into our global
+geodatabase, write Python scripts for automated quality checks, document coordinate reference systems and produce
+web-ready GeoJSON layers. QGIS and Python required; PostGIS is a plus. You must be authorized to work in your country
+of residence. 2 years of experience.
+'''
+
+[[job]]
+id = "cartographer"
+type = "gis_analyst"
+grade = 3
+title = "Cartographer"
+location = "Brussels, Belgium"
+description = '''
+Design and produce thematic and topographic maps for print and web. You will prepare cartographic layouts in ArcGIS Pro
+and QGIS, define symbology and labelling standards, check positional and attribute accuracy against source data, and
+manage map production schedules for a national atlas programme. 2 years of cartographic production experience.
+'''
+
+# ---------------------------------------------------------------- 3. land information with spatial work
+
+[[job]]
+id = "land-information-analyst"
+type = "land_information"
+grade = 3
+title = "Land Information Analyst"
+location = "Edmonton, Alberta, Canada"
+description = '''
+Analyse land ownership, crown land dispositions and mineral tenure records; maintain the spatial land database, perform
+overlap and conflict analysis between tenures, parcels and surface rights, and produce land status maps in ArcGIS Pro.
+Python scripting to automate data validation is an asset. You will answer land status requests from the exploration and
+engineering teams. 2-3 years of experience.
+'''
+
+[[job]]
+id = "land-management-gis-specialist"
+type = "land_information"
+grade = 3
+title = "Land Management GIS Specialist"
+location = "Calgary, Alberta, Canada"
+description = '''
+Own the GIS behind our land management system. Keep parcel, lease and right-of-way layers aligned with the land
+records, build geodatabase validation rules, convert survey plans from AutoCAD, and deliver web maps and map exhibits
+to the land agents. ArcGIS Pro, geodatabase design and Python required. 3 years of experience.
+'''
+
+[[job]]
+id = "land-information-technician"
+type = "land_information"
+grade = 2
+title = "Land Information Technician"
+location = "Victoria, BC, Canada"
+description = '''
+Maintain cadastral parcel fabric and land tenure layers for the regional district. Digitize new survey plans, update
+ownership attributes, check topology and coordinate with the land title office. ArcGIS Pro and AutoCAD experience
+required, QGIS an asset. Entry to intermediate level, 1 to 3 years of experience in GIS or geomatics.
+'''
+
+# ---------------------------------------------------------------- land-title work the owner does not want
+
+[[job]]
+id = "landman"
+type = "land_title"
+grade = 0
+title = "Landman"
+location = "Reno, Nevada, USA"
+description = '''
+Research mineral ownership and unpatented mining claims on BLM land, run title at county recorder offices, negotiate
+surface access and lease agreements with landowners, and prepare claim maps using PLSS sections and ArcGIS for our
+lithium exploration projects. A background in land title, real-estate law or petroleum land management is required.
+3 years of experience.
+'''
+
+[[job]]
+id = "land-administrator-mining"
+type = "land_title"
+grade = 0
+title = "Land Administrator"
+location = "Toronto, ON, Canada"
+description = '''
+Maintain mining claims, leases and option agreements for our Ontario and Nevada exploration properties. Track
+assessment credits and renewals, administer payments and filings, research land ownership and surface rights, and keep
+the agreement register current. Experience with mineral tenure administration and contract records is required; GIS
+skills with ArcGIS Pro are an asset.
+'''
+
+[[job]]
+id = "lease-records-analyst"
+type = "land_title"
+grade = 0
+title = "Lease Records Analyst"
+location = "Houston, Texas, USA"
+description = '''
+Set up and maintain oil and gas lease records, review title opinions and division orders, calculate royalty interests
+and process rental payments. You will work with the land system of record and occasionally request maps from the GIS
+group. Paralegal certificate or land administration experience required, 3 years in lease records.
+'''
+
+# ---------------------------------------------------------------- 4. GIS automation
+
+[[job]]
+id = "gis-automation-developer"
+type = "gis_automation"
+grade = 3
+title = "GIS Automation Developer"
+location = "Remote - Europe"
+description = '''
+Build Python toolboxes and scripts to automate geodatabase ETL, attribute validation and map production. Develop
+workflows for CAD to GIS conversion, write Arcade attribute rules, and maintain enterprise geodatabase schemas in SQL
+Server. 3 years of experience with Python and ArcGIS Pro required. The team is distributed across Europe and Africa.
+'''
+
+[[job]]
+id = "gis-automation-specialist-qgis"
+type = "gis_automation"
+grade = 3
+title = "GIS Automation Specialist"
+location = "Montpellier, France"
+description = '''
+We digitize cadastral and urban features for municipalities and need someone to remove the repetitive steps. Develop
+PyQGIS plugins and batch-processing scripts for bulk attribute editing, automate quality control of digitized layers
+against orthophotos, and document the tools for the production team. QGIS and Python required. 2 years of experience.
+'''
+
+[[job]]
+id = "fme-specialist-senior"
+type = "gis_automation"
+grade = 1
+note = "FME is first experience only; an FME-certified specialist role is a stretch."
+title = "FME Specialist"
+location = "Utrecht, Netherlands"
+description = '''
+Design, build and maintain FME workspaces and FME Flow automations for a national utility's spatial data integration.
+FME Certified Professional status and at least 3 years of daily FME Form and FME Flow development are required.
+Experience with GIS data models and spatial databases such as Oracle Spatial is expected.
+'''
+
+[[job]]
+id = "geodatabase-administrator"
+type = "geodatabase"
+grade = 3
+note = "No geospatial word in the title as the matcher reads it; the work is the candidate's strongest project."
+title = "Geodatabase Administrator"
+location = "Ottawa, ON, Canada"
+description = '''
+Administer the enterprise geodatabase in SQL Server for a multi-department municipal GIS programme. Design feature
+classes, coded domains, subtypes and Arcade attribute rules, manage versioned multi-user editing and conflict
+resolution, migrate legacy data with Python ETL and reconcile every batch against source records. ArcGIS Pro and SQL
+required. 3 years of experience.
+'''
+
+[[job]]
+id = "gis-data-specialist"
+type = "geodatabase"
+grade = 3
+title = "GIS Data Specialist"
+location = "Geneva, Switzerland"
+description = '''
+Take charge of spatial data quality for an international organisation. Define data dictionaries and validation rules,
+maintain the geodatabase, run automated attribute and topology checks with Python, convert incoming CAD and shapefile
+deliveries and document every dataset. ArcGIS Pro and QGIS required. 2 years of experience. The organisation arranges
+the work permit for international staff.
+'''
+
+[[job]]
+id = "geospatial-data-engineer-heavy"
+type = "software_incidental"
+grade = 0
+note = "A software job: the candidate's site names the title, the requirements do not match."
+title = "Senior Geospatial Data Engineer"
+location = "Berlin, Germany"
+description = '''
+Build petabyte-scale geospatial pipelines in Scala and PySpark on Kubernetes. Design Kafka streaming ingestion, own
+Airflow orchestration and Terraform infrastructure on AWS, and optimise GeoParquet tiling for our rendering platform.
+6+ years of software engineering experience with distributed systems, CI/CD and microservices required.
+'''
+
+# ---------------------------------------------------------------- 5. surveying, mapping and CAD
+
+[[job]]
+id = "survey-mapping-technician"
+type = "survey_mapping"
+grade = 2
+title = "Survey and Mapping Technician"
+location = "Calgary, Alberta, Canada"
+description = '''
+Process GNSS and total station field data, draft topographic plans in AutoCAD, update the GIS database in ArcGIS Pro,
+and support UAV photogrammetry: ground control points, dense point clouds and orthomosaics in Metashape. Mostly office
+based with occasional field days. 1-3 years of experience in geomatics. You will also check deliverables against the client's mapping specification.
+'''
+
+[[job]]
+id = "cad-gis-technician"
+type = "survey_mapping"
+grade = 3
+title = "CAD/GIS Technician"
+location = "Lausanne, Switzerland"
+description = '''
+Convert engineering drawings between AutoCAD, MicroStation and GIS, georeference as-built plans, maintain the
+infrastructure geodatabase and prepare plan sets with complete cartographic styling. You will manage coordinate
+transformations between local and national systems and check deliverables against specifications. 2 years of
+experience with AutoCAD and ArcGIS Pro or QGIS.
+'''
+
+[[job]]
+id = "technicien-topographe-terrain"
+type = "survey_mapping"
+grade = 1
+note = "Pure field surveying: the degree covers it, the experience is office production."
+title = "Technicien Topographe"
+location = "Toulouse, France"
+description = '''
+Vous réalisez les levés topographiques et les implantations sur chantier à l'aide de stations totales et de récepteurs
+GNSS, effectuez les plans de récolement et le report sous AutoCAD et Covadis. Déplacements quotidiens sur les chantiers
+de la région. Permis B exigé. Expérience de 2 ans sur un poste de terrain similaire.
+'''
+
+[[job]]
+id = "licensed-land-surveyor"
+type = "licensed_only"
+grade = 0
+note = "A licence the candidate does not hold."
+title = "Professional Land Surveyor"
+location = "Portland, Oregon, USA"
+description = '''
+Sign and seal boundary surveys, ALTA/NSPS land title surveys and subdivision plats as the surveyor in responsible
+charge. Supervise field crews using GNSS and total stations and review drafting in Civil 3D. A current Professional
+Land Surveyor (PLS) licence in Oregon is required, with 5 years of boundary survey experience.
+'''
+
+[[job]]
+id = "quantity-surveyor"
+type = "software_incidental"
+grade = 0
+reason = "NEGATIVE_TITLE"
+title = "Quantity Surveyor"
+location = "Doha, Qatar"
+description = '''
+Prepare bills of quantities, cost plans and valuations for building projects, manage subcontractor accounts and
+variations, and report on project cost to the commercial manager. Degree in quantity surveying and 4 years of
+experience on high-rise construction required. Knowledge of mapping the site logistics is helpful.
+'''
+
+[[job]]
+id = "cad-drafter-architecture"
+type = "software_incidental"
+grade = 0
+title = "CAD Drafter"
+location = "Tunis, Tunisia"
+description = '''
+Produce architectural floor plans, elevations and interior fit-out drawings in AutoCAD and Revit for residential
+projects. Coordinate with the architects and update drawings after design reviews. Diploma in architectural drafting
+and 2 years of experience in an architecture office required. The role is office based and reports to the lead architect.
+'''
+
+# ---------------------------------------------------------------- 6. LiDAR, photogrammetry and remote sensing
+
+[[job]]
+id = "lidar-technician"
+type = "lidar_production"
+grade = 3
+title = "LiDAR Technician"
+location = "Quebec City, QC, Canada"
+description = '''
+Classify airborne LiDAR point clouds (ground, vegetation, buildings) in TerraScan and MicroStation, run noise
+filtering and quality control, and produce DTM and DSM deliverables. You will write small Python scripts to split,
+validate and merge LAS tiles. 1-3 years of LiDAR production experience. We assist with work permits.
+'''
+
+[[job]]
+id = "point-cloud-specialist-scan-to-bim"
+type = "lidar_production"
+grade = 3
+title = "Point Cloud Specialist"
+location = "Milan, Italy"
+description = '''
+Register and align point clouds from terrestrial laser scanning and photogrammetric surveys, clean and filter the
+datasets, georeference them and create meshes, surfaces and 3D models for the BIM and CAD teams. Structured management
+of large scan projects is part of the role. 2 years of experience with point cloud registration.
+'''
+
+[[job]]
+id = "photogrammetry-technician"
+type = "lidar_production"
+grade = 3
+title = "Photogrammetry Technician"
+location = "Lisbon, Portugal"
+description = '''
+Process drone imagery in Agisoft Metashape: ground control point placement, dense point clouds, DTM/DSM and
+high-resolution orthomosaics. Digitize features from the orthophotos in QGIS and run accuracy checks before delivery.
+2 years of photogrammetric production experience. You will also keep the processing logs and prepare the delivery reports for each survey block.
+'''
+
+[[job]]
+id = "senior-lidar-specialist"
+type = "lidar_advanced"
+grade = 0
+reason = "EXPERIENCE_GAP"
+title = "Senior LiDAR Specialist"
+location = "Denver, Colorado, USA"
+description = '''
+Lead the LiDAR production team. Minimum 10 years of experience in airborne LiDAR calibration, boresight and strip
+adjustment and sensor QA. Expert knowledge of TerraScan, LAStools and USGS 3DEP specifications required. You will
+supervise 12 technicians and own client acceptance. The role reports to the director of geospatial operations and carries budget responsibility.
+'''
+
+[[job]]
+id = "lidar-calibration-engineer"
+type = "lidar_advanced"
+grade = 0
+note = "A sensor engineering job, not point-cloud production."
+title = "LiDAR Calibration Engineer"
+location = "Munich, Germany"
+description = '''
+Develop calibration and validation procedures for our automotive LiDAR sensors. Write C++ and Python for embedded
+test rigs, analyse optical alignment and timing, and work with the firmware team on perception performance. Degree in
+electrical engineering or physics and 4 years of sensor calibration experience required.
+'''
+
+[[job]]
+id = "remote-sensing-scientist-phd"
+type = "lidar_advanced"
+grade = 0
+note = "A research role: PhD and deep learning on SAR."
+title = "Remote Sensing Scientist"
+location = "Helsinki, Finland"
+description = '''
+Research and develop deep-learning methods for SAR interferometry and change detection on satellite imagery. Publish
+results, write PyTorch models and scale them on our cloud platform. A PhD in remote sensing, physics or computer
+science and a publication record in SAR or machine learning are required. You will present at conferences and supervise doctoral interns.
+'''
+
+# ---------------------------------------------------------------- utility and network GIS
+
+[[job]]
+id = "utility-gis-analyst"
+type = "utility_gis"
+grade = 3
+title = "Utility GIS Analyst"
+location = "Liège, Belgium"
+description = '''
+Update the electric distribution and fibre optic network in Smallworld GIS from AutoCAD as-built plans, cross-validate
+network data against engineering specifications, harmonise legacy records and report data quality to the planning
+teams. Experience with Smallworld or another utility GIS is required. 2 years of experience. French required.
+'''
+
+[[job]]
+id = "network-data-technician"
+type = "utility_gis"
+grade = 3
+note = "Generic title; the work is the candidate's Smallworld project."
+title = "Network Data Technician"
+location = "Brussels, Belgium"
+description = '''
+Update the fibre optic and electric distribution network in Smallworld GIS from AutoCAD as-built plans, ensure data
+quality and validate connectivity for the FTTH roll-out. You will harmonise cables, poles and connections into one
+network database and attend project follow-up meetings. Experience with Smallworld or another utility GIS is required.
+2 years of experience.
+'''
+
+[[job]]
+id = "fiber-gis-technician"
+type = "utility_gis"
+grade = 3
+title = "Fiber GIS Technician"
+location = "Dublin, Ireland"
+description = '''
+Maintain outside plant fibre network records in the GIS: digitize routes from design drawings, update splice and
+connection attributes, check as-built packages from contractors and keep the network database aligned with AutoCAD
+plans. QGIS or ArcGIS and AutoCAD required. 1-2 years of experience. Sponsorship is available under the Critical
+Skills permit.
+'''
+
+# ---------------------------------------------------------------- web GIS
+
+[[job]]
+id = "web-gis-developer-light"
+type = "web_gis"
+grade = 2
+title = "Web GIS Developer"
+location = "Remote - EMEA"
+description = '''
+Turn GIS layers into interactive web maps for our clients. Build Leaflet map viewers with JavaScript, HTML and CSS,
+prepare GeoJSON layers from shapefiles, and publish web maps and dashboards. Python for data preparation and QGIS are
+required. A small team where GIS knowledge matters more than framework experience. 2 years of experience.
+'''
+
+[[job]]
+id = "fullstack-geospatial-engineer"
+type = "software_incidental"
+grade = 0
+title = "Senior Full-Stack Geospatial Engineer"
+location = "Amsterdam, Netherlands"
+description = '''
+Own features end to end in our React and TypeScript front end and Node.js microservices. Build WebGL map rendering
+with deck.gl, design GraphQL APIs and run services on Kubernetes with CI/CD. 5+ years of full-stack software
+engineering experience required; exposure to geospatial data is a plus. You will mentor two junior engineers and take part in the on-call rotation.
+'''
+
+# ---------------------------------------------------------------- 7. software with incidental GIS
+
+[[job]]
+id = "backend-developer-incidental"
+type = "software_incidental"
+grade = 0
+title = "Senior Backend Developer"
+location = "Berlin, Germany"
+description = '''
+Build microservices in Java and Kotlin on Kubernetes with Kafka and PostgreSQL. Our logistics product shows deliveries
+on a map, so some exposure to GIS or geospatial data such as PostGIS is nice to have. 5+ years of backend experience,
+CI/CD, AWS and Terraform required. You will take part in the on-call rotation and in architecture reviews with the platform team.
+'''
+
+[[job]]
+id = "marketing-data-analyst"
+type = "software_incidental"
+grade = 0
+title = "Data Analyst"
+location = "Paris, France"
+description = '''
+Analyse campaign performance and customer segments for the marketing team. Build dashboards in Tableau and Power BI,
+write SQL against the data warehouse and present insights to stakeholders. Some reports include store maps, so basic
+GIS knowledge is a bonus. 3 years of experience in marketing analytics. The role sits in the growth team and reports to the head of marketing.
+'''
+
+# ---------------------------------------------------------------- 8. inaccessible: citizenship, clearance, nationals only
+
+[[job]]
+id = "gis-analyst-us-clearance"
+type = "location_inaccessible"
+grade = 0
+reason = "WORK_AUTHORIZATION_REQUIRED"
+title = "GIS Analyst"
+location = "Washington, DC, USA"
+description = '''
+Support a federal mapping programme with ArcGIS Pro, geodatabase management, spatial analysis and map production.
+Must be a US citizen with an active Secret clearance. 2 years of GIS experience required. Work is on site at the
+client's facility five days a week. Deliverables are reviewed weekly with the government programme manager and follow agency cartographic standards.
+'''
+
+[[job]]
+id = "gis-specialist-nationals-only"
+type = "location_inaccessible"
+grade = 0
+reason = "WORK_AUTHORIZATION_REQUIRED"
+title = "GIS Specialist"
+location = "Riyadh, Saudi Arabia"
+description = '''
+Maintain the municipal GIS, update utility and parcel layers in ArcGIS Pro, produce maps and support field teams with
+mobile data collection. This position is part of our Saudization programme and is open to Saudi nationals only.
+2 years of GIS experience required. The role reports to the head of the GIS department and works closely with the planning and utilities sections.
+'''
+
+# ---------------------------------------------------------------- 9. remote, restricted to a country
+
+[[job]]
+id = "gis-specialist-remote-us-only"
+type = "remote_restricted"
+grade = 0
+reason = "WORK_AUTHORIZATION_REQUIRED"
+title = "GIS Specialist (Remote)"
+location = "Remote - United States"
+description = '''
+Fully remote within the United States. Maintain enterprise geodatabases, automate workflows with Python and publish
+web maps with ArcGIS Online. Must be authorized to work in the United States; we are unable to sponsor visas.
+3 years of experience. You will support county and state clients, document data standards and join a weekly team call on Eastern time.
+'''
+
+[[job]]
+id = "gis-analyst-remote-canada-pr"
+type = "remote_restricted"
+grade = 0
+reason = "WORK_AUTHORIZATION_REQUIRED"
+title = "GIS Analyst"
+location = "Remote - Canada"
+description = '''
+Remote position open to applicants living in Canada. Maintain forestry and land-use geodatabases, perform spatial
+analysis and produce maps in ArcGIS Pro and QGIS. Applicants must be Canadian citizens or permanent residents.
+2 years of GIS experience. You will work with foresters and planners across three provinces and document the data standards.
+'''
+
+[[job]]
+id = "gis-analyst-remote-emea"
+type = "remote_regional"
+grade = 3
+note = "Owner's decision: a regional remote job counts as reachable when nothing restricts it."
+title = "GIS Analyst"
+location = "Remote - EMEA"
+description = '''
+Join a distributed team serving clients across Europe, the Middle East and Africa. Maintain project geodatabases,
+perform spatial analysis, automate data validation with Python and produce cartographic deliverables in ArcGIS Pro and
+QGIS. English and French are used daily. 2 years of experience. You will join weekly project calls and deliver to agreed data standards.
+'''
+
+# ---------------------------------------------------------------- 10. expired
+
+[[job]]
+id = "gis-analyst-stale-feed"
+type = "expired"
+grade = 0
+reason = "STALE_POSTING"
+posted_days_ago = 120
+source_type = "feed"
+title = "GIS Analyst"
+location = "Montreal, QC, Canada"
+description = '''
+Maintain the regional geodatabase, edit features in ArcGIS Pro, automate data validation with Python and produce
+thematic maps and spatial analyses for the planning department. QGIS is an asset. 2 years of experience. French and
+English required. We support work permit applications. The position is full time and reports to the head of geomatics.
+'''
+
+[[job]]
+id = "lidar-technician-stale-ats"
+type = "expired"
+grade = 0
+reason = "STALE_POSTING"
+posted_days_ago = 95
+source_type = "ats"
+title = "LiDAR Technician"
+location = "Lyon, France"
+description = '''
+Classify airborne LiDAR point clouds in TerraScan and MicroStation, filter noise, check classification quality and
+produce DTM and DSM products. Python scripting for LAS tile management is appreciated. 2 years of experience in LiDAR
+production. You will work in a team of six technicians and deliver to national specifications for topographic LiDAR.
+'''
+
+# ---------------------------------------------------------------- level and kind of role
+
+[[job]]
+id = "gis-intern"
+type = "level"
+grade = 0
+reason = "NEGATIVE_TITLE"
+title = "GIS Intern"
+location = "Paris, France"
+description = '''
+Six-month internship in the GIS team. Help update geographic databases, digitize features in QGIS and prepare maps
+for project reports under the supervision of a GIS engineer. Currently enrolled in a master's degree in geomatics.
+An internship agreement with your school is required. The internship is paid according to the legal rate and based in our Paris office.
+'''
+
+[[job]]
+id = "head-of-geospatial"
+type = "level"
+grade = 0
+title = "Head of Geospatial"
+location = "London, United Kingdom"
+description = '''
+Lead a department of 25 GIS and survey professionals, own the geospatial strategy and budget, and represent the
+practice to clients and the board. 12 years of experience including 6 in senior leadership required. Chartered
+status preferred. You will shape hiring, own client relationships worth several million pounds and report to the managing director.
+'''
+
+[[job]]
+id = "gis-technician-digitizing-only"
+type = "level"
+grade = 1
+note = "The brief's example of a less attractive job: repetitive digitizing, nothing to automate."
+title = "GIS Technician"
+location = "Tunis, Tunisia"
+description = '''
+Digitize building footprints and roads from satellite imagery all day following a fixed specification. Repetitive
+data entry and digitizing in QGIS; no analysis or scripting. High daily production targets. Entry level, 0-1 years of
+experience. Shift work including some weekends. Training on the specification is provided during the first week.
+'''
+
+[[job]]
+id = "natural-resources-technician"
+type = "level"
+grade = 2
+title = "Natural Resources Technician"
+location = "Prince George, BC, Canada"
+description = '''
+Support forestry and land-use planning with GIS: maintain spatial data in ArcGIS Pro, process field data collection
+from GPS units, produce maps for harvest planning and run spatial analysis of land status and tenure overlaps.
+Occasional field work. Diploma in geomatics, forestry or natural resources and 2 years of GIS experience.
+'''
+
+# ---------------------------------------------------------------- hard negatives: geospatial words throughout, a real disqualifier
+
+[[job]]
+id = "ontario-land-surveyor-licensed"
+type = "licensed_only"
+grade = 0
+note = "A geomatics job in every word, reserved for licence holders."
+title = "Ontario Land Surveyor"
+location = "Ottawa, ON, Canada"
+description = '''
+Carry out cadastral and boundary surveys, prepare reference plans and survey reports, and supervise field parties using
+GNSS and total stations. Drafting is done in AutoCAD and survey data is integrated into ArcGIS Pro. You must hold a
+licence from the Association of Ontario Land Surveyors (OLS) or be within one year of commissioning. 3 years of
+cadastral survey experience.
+'''
+
+[[job]]
+id = "gis-analyst-german-required"
+type = "location_inaccessible"
+grade = 0
+note = "A language the candidate does not speak."
+title = "GIS Analyst"
+location = "Munich, Germany"
+description = '''
+Maintain the regional planning geodatabase, perform spatial analysis and produce maps in ArcGIS Pro and QGIS, and
+automate data validation with Python. You will work daily with municipal partners, so fluent German (C1) is required;
+all documentation and meetings are in German. 2 years of GIS experience.
+'''
+
+[[job]]
+id = "gis-developer-dotnet"
+type = "software_incidental"
+grade = 0
+note = "Carries the candidate's target title; the work is .NET product development."
+title = "GIS Developer"
+location = "Rotterdam, Netherlands"
+description = '''
+Develop and maintain our asset-management product on the ArcGIS Enterprise SDK. Build C# and .NET services, Angular
+front-end components and automated tests, and own releases through the CI/CD pipeline. 5+ years of professional
+software development in C# is required, with experience of ArcGIS Enterprise, SQL Server and geodatabases.
+'''
+
+[[job]]
+id = "remote-sensing-specialist-phd"
+type = "lidar_advanced"
+grade = 0
+note = "Satellite image science at doctoral level; the candidate's remote sensing is LiDAR and drone production."
+title = "Remote Sensing Specialist"
+location = "Toulouse, France"
+description = '''
+Develop hyperspectral and multispectral classification methods for crop monitoring from satellite imagery. Build
+processing chains in Python and Google Earth Engine, validate products against field campaigns and publish the
+methods. A PhD in remote sensing or a related field is required, with a record of peer-reviewed publications.
+'''

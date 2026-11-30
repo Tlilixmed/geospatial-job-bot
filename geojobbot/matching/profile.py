@@ -13,6 +13,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from . import candidate
+
+# The person: skills with a level and its evidence, years, languages (config/profile.toml). Read once, at import; a
+# missing or malformed file stops the bot here, before a job is scored against nothing.
+CANDIDATE = candidate.load()
+
 
 @dataclass(frozen=True)
 class Term:
@@ -449,12 +455,12 @@ PREFERRED_HINTS = (r"\b(prefer\w*|nice[\s-]to[\s-]have|asset|desirabl\w+|bonus|p
 
 CATEGORY_CAPS = {"title": 40, "tech": 25, "domain": 20, "responsibilities": 10, "location": 5}
 
-# The candidate's own skills (canonical names of TECH_SKILLS that the CV supports); MY_SKILLS or /skills replace them.
+# The candidate's own skills (canonical names of TECH_SKILLS, from config/profile.toml); MY_SKILLS or /skills replace them.
 # The "tech" part of the score counts these, scaled by how much of what the posting asks for they cover: a posting that
 # names 13 tools scores on the 6 the candidate has, not on all 13 (matcher.skill_points).
 # Years of professional experience; a posting that asks for many more is a long shot (matcher.experience_points).
 # MY_EXPERIENCE_YEARS overrides it.
-CANDIDATE_YEARS = 3
+CANDIDATE_YEARS = CANDIDATE.experience_years
 # (years beyond the candidate's, points): one or two more are normal asks; at EXPERIENCE_REJECT_GAP or more the job is
 # rejected (EXPERIENCE_GAP), as "10+ years" is for someone with 3.
 EXPERIENCE_PENALTY = ((2, -5), (3, -10), (4, -15))
@@ -462,8 +468,7 @@ EXPERIENCE_REJECT_GAP = 5
 # A temp-agency mission or a season is a long shot for someone who needs a work permit: marked down, not rejected, as some
 # lead to a permanent post (matcher.temporary_points).
 TEMPORARY_WORK_POINTS = -15
-CANDIDATE_SKILLS = ["ArcGIS Pro", "ArcGIS", "QGIS", "Python", "ArcPy", "AutoCAD", "MicroStation", "FME", "TerraScan",
-                    "Smallworld", "Agisoft Metashape", "CloudCompare/LAStools", "Spatial databases"]
+CANDIDATE_SKILLS = CANDIDATE.owned()
 # Owning the left skill means owning the right ones too (the older or broader product of the same family).
 SKILL_IMPLIES = {"ArcGIS Pro": ("ArcGIS", "ArcMap"), "ArcGIS": ("ArcMap",)}
 # How much a skill the candidate lacks weighs against the ones they have, by how the posting asks for it.

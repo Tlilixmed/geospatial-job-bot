@@ -16,7 +16,7 @@ from ..utils.text import fold
 
 WINDOW_DAYS = 45
 MIN_JOBS = 8
-# canonical names from matching/profile.py that the CV supports; override with MY_SKILLS or /skills
+# the skills in config/profile.toml (canonical names from matching/profile.py); override with MY_SKILLS or /skills
 DEFAULT_SKILLS = CANDIDATE_SKILLS
 
 
