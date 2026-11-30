@@ -18,7 +18,7 @@ from ..ai import ask
 from ..ai.client import WorkersAI
 from ..ai.review import write_approach, write_pitch, write_prep
 from ..core.descriptions import DescriptionStore
-from ..core.jobs import APPLICATION_STATUSES, alert_block_reason, is_listed, is_muted
+from ..core.jobs import APPLICATION_STATUSES, alert_block_reason, is_listed, is_muted, last_change, lifecycle
 from ..core.prefs import load_prefs, save_prefs
 from ..insights import prospects, radar, signals, timing, visa, yields
 from ..insights.learning import MIN_LABELS, build_model, describe_model, snapshot
@@ -393,8 +393,9 @@ class CommandProcessor:
         if rec is None:
             return ["Usage: /why code — the 5-character tag next to a job."]
         breakdown = rec.get("score_breakdown") or {}
+        stage = lifecycle(rec, self.now, self.settings)  # new, open, updated, expired, closed, gone; "rejected" is the tier
         lines = [f"<b>{_esc(rec.get('title'))}</b>" + (f" — {_esc(rec['company'])}" if rec.get("company") else ""),
-                 f"Score {int(rec.get('score') or 0)}/100 · {_esc(rec.get('tier'))}",
+                 f"Score {int(rec.get('score') or 0)}/100 · {_esc(rec.get('tier'))}" + (f" · {stage}" if stage != rec.get("tier") else ""),
                  "Title {title} · skills {tech} · domain {domain} · tasks {responsibilities} · location {location}".format(
                      **{k: breakdown.get(k, 0) for k in ("title", "tech", "domain", "responsibilities", "location")})]
         extras = [f"{label} {int(breakdown[key]):+d}" for key, label in (("sponsor", "sponsor register"), ("learned", "learned"),
@@ -422,6 +423,11 @@ class CommandProcessor:
             facts.append(f"⌛ the application deadline passed on {rec['deadline']}")
         if facts:
             lines += ["", _esc(" · ".join(facts))]
+        change = last_change(rec)
+        if change:
+            lines += ["", f"✏️ Changed {change[0]:%Y-%m-%d}: {_esc(', '.join(change[1]))}"]
+        if stage == "closed":
+            lines += ["", f"🚪 Posting closed, checked {_esc(rec['closed'].get('at') or '')[:10]}: {_esc(rec['closed'].get('why'))}"]
         route = visa.detail_lines(rec, self.now)
         if route:
             lines += [""] + route

@@ -67,5 +67,17 @@ def age_hours(value: datetime | None, now: datetime | None = None) -> float | No
     return (now - value).total_seconds() / 3600.0
 
 
+MAX_POSTED_AHEAD_DAYS = 2      # time zones and a board that dates a posting by its publication tomorrow
+EARLIEST_POSTED_YEAR = 2015    # older than this is an empty field read as a date (epoch 0, 0001-01-01), not a posting
+
+
+def plausible_posting_date(value: datetime | None, now: datetime | None = None) -> bool:
+    """Can this be the day a posting went up? A source that supplies a date is not thereby right: a date well in the
+    future would keep a job fresh for as long as it lies ahead, and one from another decade makes an open job stale."""
+    if value is None:
+        return False
+    return value.year >= EARLIEST_POSTED_YEAR and value - (now or utcnow()) <= timedelta(days=MAX_POSTED_AHEAD_DAYS)
+
+
 def days_ago(days: float, now: datetime | None = None) -> datetime:
     return (now or utcnow()) - timedelta(days=days)

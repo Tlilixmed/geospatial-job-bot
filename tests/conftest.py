@@ -146,6 +146,7 @@ def make_settings(**overrides) -> Settings:
     s.default_host_delay = 0
     s.store_raw_snapshots = True
     s.weekly_summary = False  # enabled explicitly by the tests that cover it
+    s.liveness_check = False  # the same: FakeSession answers 404 for any address a test did not route
     s.sponsor_registers = False
     s.monthly_radar = False
     s.market_signals = False

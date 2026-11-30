@@ -4,20 +4,27 @@
 * known jobs keep their canonical id; lower-authority sources only add provenance
 * authoritative re-observations update fields, record changes and rescore
 * alert eligibility: accepted tier, not yet notified, still live this run, fresh enough, retry budget left
+* just before an alert the posting's own page is asked whether the job is still up (LivenessCheck)
+* `lifecycle` names the one state all of this adds up to; it is derived, never stored
 """
 from __future__ import annotations
 
+import logging
 import re
+import time
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
 
 from ..matching.matcher import MatchResult, score_job
 from ..models import TIER_HIGH, TIER_POSSIBLE, TIER_REJECTED, JobRecord
-from ..utils.dates import age_hours, parse_datetime, to_iso
+from ..utils.dates import age_hours, parse_datetime, plausible_posting_date, to_iso
+from ..utils.http import FetchError
 from ..insights.timing import deadline_passed
-from ..utils.text import fold, normalize_company, normalize_title
+from ..utils.text import fold, html_to_text, normalize_company, normalize_title
 from .fusion import FusedJob
+
+log = logging.getLogger(__name__)
 
 # Bump when the matching rules change (profile.py, matcher.py, location.py): stored matches whose text is kept are
 # scored again at the next run instead of waiting to be seen again, so a fixed rule also fixes yesterday's jobs.
@@ -39,7 +46,7 @@ class ProcessOutcome:
     seen_ids: set = field(default_factory=set)
 
 
-def _apply(rec: JobRecord, fused: FusedJob, result: MatchResult) -> None:
+def _apply(rec: JobRecord, fused: FusedJob, result: MatchResult, now) -> None:
     loc = fused.location
     rec.title = fused.title
     rec.company = fused.company or rec.company
@@ -50,7 +57,10 @@ def _apply(rec: JobRecord, fused: FusedJob, result: MatchResult) -> None:
     rec.remote, rec.remote_scope, rec.work_mode = loc.remote, loc.remote_scope, loc.work_mode
     rec.employment_type = fused.employment_type
     rec.salary = fused.salary
-    if fused.posted_at is not None and (fused.posted_at_reliable or not rec.posted_at_reliable):
+    # A date the source got wrong (well in the future, or from another decade) stays out of the record: the job is then
+    # handled like any posting that came without a date, and nothing that reads posted_at has to doubt it.
+    if (fused.posted_at is not None and plausible_posting_date(parse_datetime(fused.posted_at), now)
+            and (fused.posted_at_reliable or not rec.posted_at_reliable)):
         rec.posted_at = to_iso(fused.posted_at)
         rec.posted_at_reliable = fused.posted_at_reliable
     rec.field_priority = fused.priority
@@ -202,7 +212,7 @@ def process_fused(fused_jobs: list[FusedJob], state: dict, settings, now) -> Pro
         if existing is None:
             rec = JobRecord(canonical_id=fused.canonical_id, title=fused.title, first_seen=to_iso(now),
                             last_seen=to_iso(now), from_rotation=fused.from_rotation)
-            _apply(rec, fused, result)
+            _apply(rec, fused, result, now)
             rec.text_seen = to_iso(now) if len(fused.description or "") >= 300 else None
             _merge_sources(rec, fused, now)
             rec.aliases = fused.aliases
@@ -210,6 +220,8 @@ def process_fused(fused_jobs: list[FusedJob], state: dict, settings, now) -> Pro
             outcome.counts["new"] += 1
         else:
             rec = JobRecord.from_dict(existing)
+            if rec.posted_at and not plausible_posting_date(parse_datetime(rec.posted_at), now):
+                rec.posted_at, rec.posted_at_reliable = None, False  # stored before dates were checked
             rec.last_seen = to_iso(now)
             rec.from_rotation = rec.from_rotation and fused.from_rotation
             _merge_sources(rec, fused, now)
@@ -229,7 +241,7 @@ def process_fused(fused_jobs: list[FusedJob], state: dict, settings, now) -> Pro
                     "description_hash": rec.description_hash,
                 }
                 previous_fingerprint = rec.content_fingerprint
-                _apply(rec, fused, result)
+                _apply(rec, fused, result, now)
                 after = {
                     "title": normalize_title(rec.title), "location_raw": rec.location_raw, "salary": rec.salary,
                     "remote": rec.remote, "employment_type": rec.employment_type,
@@ -262,7 +274,112 @@ def age_limit_hours(rec: dict, settings) -> int:
     return normal
 
 
+# ---------------------------------------------------------------------------- is the posting still up?
+POSTING_CLOSED = "POSTING_CLOSED"
+CLOSED_STATUS = (404, 410)
+CLOSED_RECHECK_DAYS = 3
+LIVENESS_MAX_BYTES = 3 * 1024 * 1024
+LIVENESS_MAX_CHARS = 300_000
+# What a page says once its job is gone: regular expressions over the folded text (lower case, no accents). Each is a
+# statement about the posting; "closed" or "expired" alone also stand on the pages of jobs that are open.
+CLOSURE_PHRASES = (
+    r"no longer (?:accepting|taking|receiving|considering) (?:new )?applications",
+    r"\b(?:job|position|posting|vacancy|role|opening|opportunity|advert\w*)\b[^.!?]{0,40}\b(?:is|are) no longer "
+    r"(?:available|open|active|listed|advertised)\b",
+    r"\b(?:job|position|posting|vacancy|role|opening)\b[^.!?]{0,20}\b(?:has|have) (?:now |already )?"
+    r"(?:been filled|expired|closed|been closed|been removed)\b",
+    r"\bapplications (?:for this \w+ )?(?:are|have) now closed\b",
+    r"\b(?:offre|annonce)\b[^.!?]{0,40}\bn'est plus (?:disponible|en ligne|d'actualite|active|accessible)\b",
+    r"\b(?:offre|annonce|poste)\b[^.!?]{0,20}\b(?:est|a ete) (?:deja |desormais )?"
+    r"(?:pourvue?|expiree?|cloturee?|archivee?|supprimee?)\b(?! d[e'])",
+    r"\b(?:offre|annonce) (?:pourvue|expiree|cloturee|a expire)\b",
+)
+CLOSURE_RE = re.compile("|".join(CLOSURE_PHRASES))
+# "Applications are accepted until the position has been filled" states a condition, on the page of a job that is open.
+NOT_YET_RE = re.compile(r"\b(?:until|till|til|once|when|whenever|after|if|unless|before|jusqu\S*|lorsque|quand|des que|une fois|si)\b"
+                        r"[^.!?]{0,80}$")
+
+
+def closure_evidence(status: int | None, page: str | None = None) -> str | None:
+    """Why a posting counts as closed, or None. Two things say so clearly: its address answers 404 or 410, or the page
+    served there states it. A refusal (401, 403, 429), a server error, a login wall or a page that could not be read
+    says nothing about the job, and a doubt must never cost an alert."""
+    if status in CLOSED_STATUS:
+        return f"HTTP {status}"
+    if status != 200 or not page:
+        return None
+    # The visible text only: a web application ships every message it may ever show, "this job has expired" included,
+    # inside its scripts. A line end is a sentence end.
+    text = fold(html_to_text(page[:LIVENESS_MAX_CHARS]).replace("\n", " . ")).replace("\u2019", "'")
+    for found in CLOSURE_RE.finditer(text):
+        if not NOT_YET_RE.search(text[max(0, found.start() - 100):found.start()]):
+            return f"the page says \u201c{found.group(0)[:80]}\u201d"
+    return None
+
+
+def read_from_its_own_system(rec: dict, now) -> bool:
+    """Listed this run by the API of the employer's own system or of an official service. That listing is the better
+    witness: an address the bot built wrongly would answer 404 for a job that is open."""
+    stamp = to_iso(now)
+    return any(s.get("last_seen") == stamp and s.get("method") == "api" and s.get("source_type") in ("ats", "government")
+               for s in rec.get("sources") or [])
+
+
+class LivenessCheck:
+    """Asks a posting's own page whether the job is still up. select_alerts calls it for the jobs it is about to alert
+    on, so at most max_alerts_per_run postings are asked, plus one for every job found closed.
+
+    Through the bot's own HTTP client: robots.txt is obeyed and the delays per host hold. One request per posting, never
+    a retry, and one budget for the whole check; once it is spent the remaining alerts go out unchecked, because an
+    answer that did not come is no evidence. Returns the evidence of closure, or None. `counts` is for the run report."""
+
+    def __init__(self, client, settings, now, clock=time.monotonic):
+        self.client, self.now, self.clock = client, now, clock
+        self.timeout = float(settings.liveness_timeout_s)
+        self.deadline = clock() + float(settings.liveness_budget_s)
+        self.counts = Counter()
+
+    def __call__(self, rec: dict) -> str | None:
+        url = rec.get("url") or rec.get("apply_url")
+        if not url or read_from_its_own_system(rec, self.now):
+            return None
+        left = self.deadline - self.clock()
+        if left <= 0:
+            self.counts["liveness_unchecked"] += 1
+            return None
+        self.counts["liveness_checked"] += 1
+        retries, self.client.max_retries = self.client.max_retries, 0  # a retry and its wait cost more than the answer is worth
+        try:
+            response = self.client.get(url, timeout=max(1.0, min(self.timeout, left)), max_bytes=LIVENESS_MAX_BYTES)
+            return closure_evidence(response.status_code, response.text)
+        except FetchError as exc:  # robots.txt, a refusal, a timeout, a challenge page: only 404 and 410 pass as evidence
+            return closure_evidence(exc.status)
+        except Exception as exc:  # a page that cannot be decoded: never the reason a run stops before its alerts
+            log.warning("liveness check failed for %s: %s", rec.get("canonical_id"), type(exc).__name__)
+            return None
+        finally:
+            self.client.max_retries = retries
+
+
+def mark_closed(rec: dict, now, evidence: str) -> None:
+    rec["closed"] = {"at": to_iso(now), "why": evidence}
+    rec["alert_block_reason"] = POSTING_CLOSED
+
+
+def is_closed(rec: dict) -> bool:
+    """Did the liveness check find the posting closed? The finding holds until the job's source has gone on listing it
+    for three more days. Then the page is asked again before any alert, so a site that answered 404 by mistake does not
+    bury a job for good."""
+    closed = parse_datetime((rec.get("closed") or {}).get("at"))
+    if closed is None:
+        return False
+    seen = parse_datetime(rec.get("last_seen"))
+    return seen is None or seen - closed < timedelta(days=CLOSED_RECHECK_DAYS)
+
+
 def alert_block_reason(rec: dict, settings, now) -> str | None:
+    if is_closed(rec):
+        return POSTING_CLOSED
     posted = parse_datetime(rec.get("posted_at"))
     if rec.get("posted_at_reliable") and posted is not None:
         limit = age_limit_hours(rec, settings)
@@ -289,6 +406,8 @@ def listed_days(rec: dict) -> int:
 
 def is_listed(rec: dict, now) -> bool:
     """Was the posting still seen recently? Used for lists and summaries shown after the alert went out."""
+    if is_closed(rec):
+        return False  # its own page said so, which outranks a source that still carries the advert
     seen = parse_datetime(rec.get("last_seen"))
     return seen is None or now - seen <= timedelta(days=listed_days(rec))
 
@@ -340,11 +459,30 @@ def is_watched(rec: dict, settings, names: list[str] | None = None) -> bool:
     return any(f" {name} " in company for name in (watch_names(settings) if names is None else names))
 
 
-def select_alerts(state: dict, seen_ids: set, settings, now) -> tuple[list[dict], Counter]:
+ACTED_ON_DAYS = 120
+
+
+def acted_on_postings(settings, now) -> set[tuple[str, str]]:
+    """(employer, title) of the jobs the user applied to or hid in the last 120 days, normalised as the fuzzy key
+    normalises them (core/fusion.py) and without the place: the same role posted again under a new id, or in the next
+    town, is still the role they already dealt with. Another title at that employer is another job."""
+    since = now - timedelta(days=ACTED_ON_DAYS)
+    postings = set()
+    for info in getattr(settings, "acted_on", None) or []:
+        company, title = normalize_company(info.get("company")), normalize_title(info.get("title"))
+        when = parse_datetime(info.get("at"))
+        if company and title and when is not None and when >= since:
+            postings.add((company, title))
+    return postings
+
+
+def select_alerts(state: dict, seen_ids: set, settings, now, liveness=None) -> tuple[list[dict], Counter]:
+    """`liveness(rec)` returns the evidence that a posting is closed, or None (LivenessCheck). Without it nothing is asked."""
     counts = Counter()
     candidates = []
     accepted = {TIER_HIGH, TIER_POSSIBLE} if settings.notify_possible else {TIER_HIGH}
     hidden = set(getattr(settings, "hidden_ids", None) or [])
+    acted_on = acted_on_postings(settings, now)
     muted = [t for t in (getattr(settings, "muted_terms", None) or []) if t and t.strip()]
     # Not only this run's jobs: a match held back by the cap, by /pause or by a failed send may sit on a source that is
     # read once a week. Anything accepted, never notified, still listed and found within the alert age is a candidate.
@@ -366,6 +504,10 @@ def select_alerts(state: dict, seen_ids: set, settings, now) -> tuple[list[dict]
         if cid in hidden:
             counts["hidden"] += 1
             continue
+        # the role they applied to or hid, posted again under a new id. A watched employer still rings, as it does below.
+        if not rec["watched"] and (normalize_company(rec.get("company")), normalize_title(rec.get("title"))) in acted_on:
+            counts["repost_of_acted_on"] += 1
+            continue
         if is_muted(rec, muted):
             counts["muted"] += 1
             continue
@@ -384,7 +526,7 @@ def select_alerts(state: dict, seen_ids: set, settings, now) -> tuple[list[dict]
         reason = alert_block_reason(rec, settings, now)
         rec["alert_block_reason"] = reason
         if reason:
-            counts["blocked_stale"] += 1
+            counts["blocked_closed" if reason == POSTING_CLOSED else "blocked_stale"] += 1
             continue
         candidates.append(rec)
         counts["carried_over"] += cid in waiting  # only what really competes for an alert: not hidden, muted, stale or the wrong tier
@@ -400,11 +542,62 @@ def select_alerts(state: dict, seen_ids: set, settings, now) -> tuple[list[dict]
             mark_notified(rec, now)
             counts["same_posting_elsewhere"] += 1
             continue
+        # Asked only for a job that would be sent. A closed one gives up its slot, and its place as the one alert for
+        # that title, to the next candidate.
+        evidence = liveness(rec) if liveness is not None and len(unique) < settings.max_alerts_per_run else None
+        if evidence:
+            mark_closed(rec, now, evidence)
+            counts["held_closed"] += 1
+            continue
         postings.add(posting)
         unique.append(rec)
     selected = unique[: settings.max_alerts_per_run]
     counts["deferred_by_cap"] = max(0, len(unique) - len(selected))
     return selected, counts
+
+
+CHANGE_LABELS = {"location_raw": "location", "employment_type": "contract type", "description_hash": "description",
+                 "remote": "remote work"}
+NEW_HOURS = 24
+UPDATED_DAYS = 7
+
+
+def last_change(rec: dict):
+    """(when, [what]) of the latest change an authoritative re-observation recorded on the job, or None."""
+    for change in reversed(rec.get("changes") or []):
+        when = parse_datetime(change.get("at"))
+        what = [CHANGE_LABELS.get(name, name) for name in change.get("fields") or []]
+        if when is not None and what:
+            return when, what
+    return None
+
+
+def lifecycle(rec: dict, now, settings) -> str:
+    """The one state of a job, derived from its record and never stored. The first of these that holds:
+
+    rejected  the tier is rejected: the bot's verdict comes first, whatever became of the posting
+    closed    the liveness check found the posting closed (is_closed)
+    gone      its source no longer lists it (is_listed)
+    expired   still listed, but its posting date is stale or its deadline has passed (alert_block_reason)
+    new       first seen this run: seen in one run only, less than a day ago (/why is asked between runs)
+    updated   seen before, still listed, and a change was recorded in the last 7 days
+    open      seen before, still listed
+    """
+    if rec.get("tier") == TIER_REJECTED:
+        return "rejected"
+    if is_closed(rec):
+        return "closed"
+    if not is_listed(rec, now):
+        return "gone"
+    if alert_block_reason(rec, settings, now):
+        return "expired"
+    first = parse_datetime(rec.get("first_seen"))
+    if first is not None and rec.get("first_seen") == rec.get("last_seen") and now - first < timedelta(hours=NEW_HOURS):
+        return "new"
+    change = last_change(rec)
+    if change and now - change[0] <= timedelta(days=UPDATED_DAYS):
+        return "updated"
+    return "open"
 
 
 def mark_notified(rec: dict, now) -> None:

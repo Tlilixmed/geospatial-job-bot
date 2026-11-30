@@ -54,7 +54,7 @@ from .fusion import fuse
 from .health import format_health, health_messages
 from .index import SUFFIX as INDEX_SUFFIX
 from .index import build_index
-from .jobs import (AI_LIFT_MIN_FIT, AI_VETO_MAX_FIT, SCORER_VERSION, alert_block_reason, apply_ai_lift, apply_ai_restriction, apply_ai_veto, due_follow_ups, held_back_by_visa,
+from .jobs import (AI_LIFT_MIN_FIT, AI_VETO_MAX_FIT, SCORER_VERSION, LivenessCheck, alert_block_reason, apply_ai_lift, apply_ai_restriction, apply_ai_veto, due_follow_ups, held_back_by_visa,
                    is_listed, is_muted, mark_failed, mark_notified, near_miss, process_fused, prune_state, rescore_stored, select_alerts)
 from .prefs import apply_prefs, load_prefs
 from .report import build_markdown, build_summary, diagnostics_rows
@@ -319,8 +319,16 @@ class Pipeline:
             apply_prefs(settings, self.prefs)
         except Exception as exc:
             log.warning("preferences not re-read before the alerts: %s", type(exc).__name__)
-        selected, alert_counts = select_alerts(state, outcome.seen_ids, settings, self.now)
+        # A filled job stays on an aggregator for days: the jobs about to be alerted are asked for at their own address.
+        # A dry run alerts nobody and keeps no state, so it asks nobody.
+        liveness = (LivenessCheck(client, settings, self.now)
+                    if settings.liveness_check and (not settings.dry_run or settings.liveness_check_dry_run) else None)
+        selected, alert_counts = select_alerts(state, outcome.seen_ids, settings, self.now, liveness)
         counts.update(alert_counts)
+        if liveness is not None:
+            counts.update(liveness.counts)
+            log.info("liveness: %d postings asked, %d closed and held back, %d not asked (time budget)",
+                     counts["liveness_checked"], counts["held_closed"], counts["liveness_unchecked"])
         notifier = self.notifier
         if notifier is None and settings.telegram_configured and not settings.dry_run:
             notifier = TelegramNotifier(settings.telegram_bot_token, settings.telegram_chat_id,

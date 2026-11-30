@@ -11,7 +11,7 @@ from ..insights import fx, radar, timing, visa
 from ..utils.dates import to_iso
 from ..utils.location import ParsedLocation
 from ..utils.text import job_code
-from .jobs import age_limit_hours, alert_block_reason, is_listed, listed_days
+from .jobs import age_limit_hours, alert_block_reason, is_listed, lifecycle, listed_days
 
 SUFFIX = "state/index.json"
 SCHEMA = 1
@@ -77,7 +77,7 @@ def build_index(state: dict, settings, report: dict, now, help_text: str, views:
         accepted = rec.get("tier") in ("high", "possible")
         near_miss = set(rec.get("rejection_reasons") or []) <= {"LOW_SCORE"} and int(rec.get("score") or 0) >= 35
         if accepted or near_miss:
-            rows.append(_entry(cid, rec, skills, settings))
+            rows.append({**_entry(cid, rec, skills, settings), "lc": lifecycle(rec, now, settings)})
     rows.sort(key=lambda e: (e["tier"] != "high", -e["s"]))
     accepted = [e for e in rows if e["tier"] in ("high", "possible")]
     rows = accepted + [e for e in rows if e["tier"] not in ("high", "possible")][:MAX_NEAR_MISSES]
