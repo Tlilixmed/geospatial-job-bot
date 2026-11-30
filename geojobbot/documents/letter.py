@@ -52,8 +52,9 @@ def missing_fields(template: str) -> list[str]:
 
 
 # Gender and diversity markers belong to the posting, not to the position a candidate names: "(H/F)", "(m/w/d)", "- F/H"
-GENDER_MARKER_RE = re.compile(r"\s*(?:[-–|]\s*)?\(?(?<![^\W\d_])(?:h\s*/\s*f|f\s*/\s*h|m\s*/\s*f|f\s*/\s*m|m\s*/\s*w\s*/\s*d|"
-                              r"m\s*/\s*f\s*/\s*d|w\s*/\s*m\s*/\s*d|all\s+genders)(?![^\W\d_])\)?", re.I)
+# longest first: "m/f/d" must not stop at "m/f"
+GENDER_MARKER_RE = re.compile(r"\s*(?:[-–|]\s*)?\(?(?<![^\W\d_])(?:m\s*/\s*w\s*/\s*d|m\s*/\s*f\s*/\s*d|w\s*/\s*m\s*/\s*d|f\s*/\s*m\s*/\s*d|"
+                              r"h\s*/\s*f|f\s*/\s*h|m\s*/\s*f|f\s*/\s*m|all\s+genders)(?![^\W\d_])\)?", re.I)
 
 
 # ...and so do the contract type and the reference that some boards append: "Technicien SIG - CDI", "GIS Analyst (Ref 1234)"
@@ -69,17 +70,32 @@ def clean_position(title: str) -> str:
     return re.sub(r"\s{2,}", " ", position).strip(" -–|,")
 
 
-def with_article(position: str) -> str:
-    """French: "d'Ingénieur SIG", "de Technicien SIG" (elision before a vowel or a mute h)."""
+MONTHS_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+             "December")
+
+
+def language_of(template: str) -> str:
+    """The master's language, from its <html lang="..."> (French when it does not say)."""
+    m = re.search(r'<html[^>]*\blang="([a-z]{2})', template or "")
+    return m.group(1) if m else "fr"
+
+
+def with_article(position: str, lang: str = "fr") -> str:
+    """French: "d'Ingénieur SIG", "de Technicien SIG" (elision before a vowel or a mute h). English: "a GIS Engineer",
+    "an Analyst"."""
     position = position.strip()
+    if lang == "en":
+        return ("an " if fold(position[:1]) in "aeio" and position[:1] else "a ") + position
     return ("d'" if fold(position[:1]) in "aeiouyh" and position[:1] else "de ") + position
 
 
-def place_date(master_value: str, now: datetime) -> str:
-    """The master's place ("Tunisie"), today's date in French."""
-    place = re.split(r",\s*le\s+", master_value)[0].strip() or "Tunisie"
+def place_date(master_value: str, now: datetime, lang: str = "fr") -> str:
+    """The master's place ("Tunisie", "Tunisia"), today's date in the letter's language."""
+    place = re.split(r",", master_value)[0].strip()
+    if lang == "en":
+        return f"{place or 'Tunisia'}, {now.day} {MONTHS_EN[now.month - 1]} {now.year}"
     day = "1er" if now.day == 1 else str(now.day)
-    return f"{place}, le {day} {MONTHS_FR[now.month - 1]} {now.year}"
+    return f"{place or 'Tunisie'}, le {day} {MONTHS_FR[now.month - 1]} {now.year}"
 
 
 def fill(template: str, values: dict[str, str]) -> str:
@@ -91,11 +107,14 @@ def fill(template: str, values: dict[str, str]) -> str:
 
 
 def values_for(template: str, *, company: str, position: str, now: datetime, contact: str | None = None) -> dict[str, str]:
-    master = fields(template)
-    values = {"place_date": place_date(master.get("place_date", ""), now), "company": company.strip(),
-              "subject_position": with_article(position), "body_position": with_article(position)}
+    """The field values for one application, in the master's language. In English the subject names the position bare
+    ("the position of GIS Engineer") and the body with its article ("as a GIS Engineer")."""
+    master, lang = fields(template), language_of(template)
+    values = {"place_date": place_date(master.get("place_date", ""), now, lang), "company": company.strip(),
+              "subject_position": position.strip() if lang == "en" else with_article(position, lang),
+              "body_position": with_article(position, lang)}
     if contact and contact.strip():
-        values["recipient"] = f"À l'attention de {contact.strip()}"
+        values["recipient"] = (f"For the attention of {contact.strip()}" if lang == "en" else f"À l'attention de {contact.strip()}")
     return values
 
 

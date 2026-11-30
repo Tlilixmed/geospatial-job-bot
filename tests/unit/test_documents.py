@@ -304,6 +304,7 @@ def test_the_letter_proof_catches_a_change_outside_the_fields():
     ("Ingénieur SIG (H/F)", "Ingénieur SIG"), ("GIS-Spezialist (m/w/d) Netzdokumentation", "GIS-Spezialist Netzdokumentation"),
     ("Technicien SIG - F/H", "Technicien SIG"), ("Chef de projet SIG H/F - CDI", "Chef de projet SIG"),
     ("GIS Analyst (Ref 1234)", "GIS Analyst"), ("Contract Manager", "Contract Manager"), ("Chef H/Fils", "Chef H/Fils"),
+    ("Exploration GIS Analyst (m/f/d)", "Exploration GIS Analyst"), ("Geomatiker (w/m/d)", "Geomatiker"),
 ])
 def test_the_position_is_named_without_the_postings_markers(title, position):
     assert L.clean_position(title) == position
@@ -399,3 +400,185 @@ def test_the_corrected_letter_carries_the_correction_and_says_so(root):
     assert letter["changes"][0] == {"change": "owner's correction in the master", "from": "jane.letters@example.org",
                                     "to": "jane@example.org", "source": "the owner's instruction: the CV's address"}
     assert "jane@example.org" in Path(letter["generated_file"]).read_bytes().decode("utf-8")
+
+
+# ------------------------------------------------------------------------------------------------ the English letter
+LETTER_EN = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Letter</title></head><body>
+<p>Jane Doe · jane@example.org</p>
+<p><span data-field="recipient">For the attention of the Recruitment Manager</span></p>
+<p><span data-field="department">Human Resources Department</span></p>
+<p><span data-field="company">Example company</span></p>
+<p><span data-field="place_date">Tunisia, 29 June 2026</span></p>
+<p>Subject: Application for the position of <span data-field="subject_position">GIS Engineer</span></p>
+<p>Dear Sir or Madam, I am writing to apply to join your teams as <span data-field="body_position">a GIS Engineer</span>.
+My background in mapping and geographic data processing is solid. Thank you for your attention. Yours faithfully,</p>
+</body></html>"""
+
+
+def test_the_english_letter_takes_english_dates_and_articles():
+    values = L.values_for(LETTER_EN, company="Acme", position="Analyst", now=NOW, contact="Ms Smith")
+    assert values == {"place_date": "Tunisia, 30 November 2026", "company": "Acme", "subject_position": "Analyst",
+                      "body_position": "an Analyst", "recipient": "For the attention of Ms Smith"}
+    assert L.with_article("GIS Engineer", "en") == "a GIS Engineer" and L.language_of(LETTER_EN) == "en"
+    assert L.values_for(LETTER_HTML, company="X", position="Analyste", now=NOW)["body_position"] == "d'Analyste"
+
+
+# ------------------------------------------------------------------------------------------------ sending
+from geojobbot.documents import sender as SND  # noqa: E402
+
+EMAIL_EN = """Subject: Application – {position} / Jane Doe
+CV-File: Jane_Doe-CV_En.pdf
+Letter-File: Jane_Doe-Cover_Letter.pdf
+
+Dear Sir or Madam,
+
+Please find enclosed my application for the position of {position}.
+
+Jane Doe
+jane@example.org
+"""
+EMAIL_FR = """Subject: Candidature – {position} / Jane Doe
+CV-File: Jane_Doe-CV_Fr.pdf
+Letter-File: Jane_Doe-Lettre_de_motivation.pdf
+
+Madame, Monsieur,
+
+Je vous adresse ma candidature au poste de {position}.
+
+Jane Doe
+jane@example.org
+"""
+
+
+class FakeSMTP:
+    sent = []
+
+    def __init__(self, host, port, timeout=None):
+        self.host, self.port = host, port
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def starttls(self):
+        pass
+
+    def login(self, user, password):
+        assert user == "jane@example.org" and password == "app-password"
+
+    def send_message(self, msg):
+        FakeSMTP.sent.append(msg)
+        return {}
+
+
+@pytest.fixture
+def send_root(tmp_path, monkeypatch):
+    """Masters in both languages, one address everywhere, and mail settings in the folder's .smtp.env."""
+    for key in ("SMTP_FROM", "SMTP_USER", "SMTP_PASSWORD", "SMTP_HOST", "SMTP_PORT", "SMTP_NAME"):
+        monkeypatch.delenv(key, raising=False)
+    src = tmp_path / "src"
+    src.mkdir()
+    renderer = FakeRenderer()
+    for name, values in (("CV_EN", EN), ("CV_FR", FR)):
+        (src / f"{name}.html").write_text(CV_HTML.format(**values), encoding="utf-8")
+        renderer.print(CV_HTML.format(**values), None, src / f"{name}.pdf")
+    files = {"Motivation_Letter_FR.html": CORRECTED, "Motivation_Letter_EN.html": LETTER_EN, "Email_EN.txt": EMAIL_EN,
+             "Email_FR.txt": EMAIL_FR}
+    for name, text in files.items():
+        (src / name).write_text(text, encoding="utf-8")
+    apps = tmp_path / "applications"
+    E.init_masters(apps, {n: src / n for n in ["CV_EN.html", "CV_FR.html", "CV_EN.pdf", "CV_FR.pdf", *files]}, NOW, renderer)
+    (apps / ".smtp.env").write_text("SMTP_FROM=jane@example.org\nSMTP_USER=jane@example.org\nSMTP_PASSWORD=app-password\n"
+                                    "SMTP_NAME=Jane Doe\n", encoding="utf-8")
+    FakeSMTP.sent = []
+    yield apps
+    for path in E.master_dir(apps).iterdir():
+        path.chmod(stat.S_IWRITE | stat.S_IREAD)
+
+
+def test_each_application_is_sent_in_its_own_language(send_root):
+    en = prepare(send_root, title="Exploration GIS Analyst (m/f/d)", company="Northern Gold", description=MINING_POSTING)
+    fr = prepare(send_root, title="Technicien SIG (H/F)", company="Bureau Exemple", description=FRENCH_POSTING)
+    assert en["status"] == fr["status"] == "ready"
+    sent_en = SND.send(send_root, Path(en["folder"]), "jobs@northern.example", NOW, smtp=FakeSMTP)
+    sent_fr = SND.send(send_root, Path(fr["folder"]), "rh@bureau.example", NOW, smtp=FakeSMTP)
+    msg_en, msg_fr = FakeSMTP.sent
+    assert msg_en["Subject"] == "Application – Exploration GIS Analyst / Jane Doe" and msg_en["From"] == "Jane Doe <jane@example.org>"
+    assert [p.get_filename() for p in msg_en.iter_attachments()] == ["Jane_Doe-CV_En.pdf", "Jane_Doe-Cover_Letter.pdf"]
+    assert "position of Exploration GIS Analyst." in msg_en.get_body(("plain",)).get_content()
+    assert msg_fr["Subject"] == "Candidature – Technicien SIG / Jane Doe"
+    assert [p.get_filename() for p in msg_fr.iter_attachments()] == ["Jane_Doe-CV_Fr.pdf", "Jane_Doe-Lettre_de_motivation.pdf"]
+    attached_cv = next(msg_fr.iter_attachments()).get_content()
+    assert attached_cv == Path(doc(fr, "CV")["generated_file"]).read_bytes()  # the very file that was checked
+    assert (sent_en["language"], sent_fr["language"]) == ("en", "fr")
+    assert json.loads((Path(en["folder"]) / "sent.json").read_text(encoding="utf-8"))[0]["to"] == "jobs@northern.example"
+
+
+def test_an_application_is_never_sent_twice_to_the_same_address_but_a_test_may_repeat(send_root):
+    folder = Path(prepare(send_root, title="Technicien SIG", company="Bureau Exemple", description=FRENCH_POSTING)["folder"])
+    for _ in range(2):
+        SND.send(send_root, folder, "me@test.example", NOW, test=True, smtp=FakeSMTP)
+    assert [m["Subject"].startswith("[TEST] ") for m in FakeSMTP.sent] == [True, True]
+    SND.send(send_root, folder, "rh@bureau.example", NOW, smtp=FakeSMTP)
+    with pytest.raises(SND.SendError, match="already sent to RH@bureau.example"):
+        SND.send(send_root, folder, "RH@bureau.example", NOW, smtp=FakeSMTP)
+
+
+def test_nothing_is_sent_for_an_application_that_needs_review(send_root):
+    german = Path(prepare(send_root, title="GIS-Spezialist", company="Netz GmbH", description=GERMAN_POSTING)["folder"])
+    with pytest.raises(SND.SendError, match="needs review first.*never translated"):
+        SND.send(send_root, german, "hr@netz.example", NOW, smtp=FakeSMTP)
+    asks = Path(prepare(send_root, title="Technicien SIG", company="Bureau Exemple",
+                        description=FRENCH_POSTING + " Merci d'indiquer vos prétentions salariales.")["folder"])
+    with pytest.raises(SND.SendError, match="salary expectations"):
+        SND.send(send_root, asks, "rh@bureau.example", NOW, smtp=FakeSMTP)
+    assert FakeSMTP.sent == []
+
+
+def test_a_document_changed_after_its_checks_is_not_sent(send_root):
+    report = prepare(send_root, title="Technicien SIG", company="Bureau Exemple", description=FRENCH_POSTING)
+    Path(doc(report, "CV")["generated_file"]).write_bytes(b"%PDF-1.4 edited by hand %%EOF")
+    with pytest.raises(SND.SendError, match="changed after it was generated"):
+        SND.send(send_root, Path(report["folder"]), "rh@bureau.example", NOW, smtp=FakeSMTP)
+
+
+def test_one_address_everywhere_or_nothing_is_sent(send_root):
+    folder = Path(prepare(send_root, title="Technicien SIG", company="Bureau Exemple", description=FRENCH_POSTING)["folder"])
+    (send_root / ".smtp.env").write_text("SMTP_FROM=jane.other@example.org\nSMTP_USER=x\nSMTP_PASSWORD=y\n", encoding="utf-8")
+    with pytest.raises(SND.SendError, match="documents give jane@example.org, not the sender address jane.other@example.org"):
+        SND.send(send_root, folder, "rh@bureau.example", NOW, smtp=FakeSMTP)
+
+
+def test_without_a_mail_account_it_composes_but_does_not_send(send_root):
+    folder = Path(prepare(send_root, title="Technicien SIG", company="Bureau Exemple", description=FRENCH_POSTING)["folder"])
+    (send_root / ".smtp.env").write_text("SMTP_FROM=jane@example.org\nSMTP_USER=jane@example.org\nSMTP_PASSWORD=\n", encoding="utf-8")
+    preview = SND.send(send_root, folder, "rh@bureau.example", NOW, dry_run=True, smtp=FakeSMTP)
+    assert preview["sent"] is False and "Je vous adresse ma candidature au poste de Technicien SIG" in preview["preview"]
+    with pytest.raises(SND.SendError, match="SMTP_PASSWORD"):
+        SND.send(send_root, folder, "rh@bureau.example", NOW, smtp=FakeSMTP)
+    assert FakeSMTP.sent == [] and not (folder / "sent.json").exists()
+
+
+def test_the_mail_server_refusing_is_reported_without_its_exchange(send_root):
+    import smtplib
+
+    class Refusing(FakeSMTP):
+        def login(self, user, password):
+            raise smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted app-password")
+
+    folder = Path(prepare(send_root, title="Technicien SIG", company="Bureau Exemple", description=FRENCH_POSTING)["folder"])
+    with pytest.raises(SND.SendError) as info:
+        SND.send(send_root, folder, "rh@bureau.example", NOW, smtp=Refusing)
+    assert "SMTPAuthenticationError" in str(info.value) and "app-password" not in str(info.value)
+
+
+@pytest.mark.parametrize("text, address", [
+    ("Send your CV to rh@bureau.example before Friday.", "rh@bureau.example"),
+    ("Apply at careers@x.example. Questions: noreply@x.example", "careers@x.example"),
+    ("Apply at a@x.example or b@x.example", None),  # two: the owner chooses
+    ("Apply on our careers page.", None),
+])
+def test_the_address_to_apply_to_is_read_from_the_posting_never_guessed(text, address):
+    assert SND.recipient_from_posting(text) == address

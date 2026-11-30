@@ -7,6 +7,7 @@
   python -m geojobbot evaluate [--file F] [--verbose] [--real]   measure the matcher on labelled postings (tests/eval/jobs.toml)
   python -m geojobbot documents init --cv-en-html F ...   install the owner's CV and letter as protected masters
   python -m geojobbot apply --title T --company C --description-file F   CV and letter for one job (or --code CODE)
+  python -m geojobbot send FOLDER --to ADDRESS [--test] [--dry-run]   e-mail a prepared application in its language
   python -m geojobbot inspect [--job Q] [--sources] [--boards STATUS] [--run latest [--grep Q]]
   python -m geojobbot selftest-r2         live R2 round-trip under selftest/ (never touches state)
   python -m geojobbot selftest-telegram   send one test message
@@ -216,7 +217,8 @@ def cmd_documents(settings, args) -> int:
         ("CV_EN.html", args.cv_en_html), ("CV_FR.html", args.cv_fr_html), ("cv.css", args.css),
         ("CV_EN.pdf", args.cv_en_pdf), ("CV_FR.pdf", args.cv_fr_pdf),
         ("Motivation_Letter_FR.html", args.letter_fr_html), ("Motivation_Letter_FR.source.pdf", args.letter_fr_pdf),
-        ("Motivation_Letter_EN.html", args.letter_en_html), ("Motivation_Letter_EN.source.pdf", args.letter_en_pdf)) if path}
+        ("Motivation_Letter_EN.html", args.letter_en_html), ("Motivation_Letter_EN.source.pdf", args.letter_en_pdf),
+        ("Email_FR.txt", args.email_fr), ("Email_EN.txt", args.email_en)) if path}
     try:
         manifest = engine.init_masters(root, sources, utcnow())
     except (engine.MasterError, OSError) as exc:
@@ -230,6 +232,8 @@ def cmd_documents(settings, args) -> int:
 
 def cmd_apply(settings, args) -> int:
     """The CV and the motivation letter for one job, each tailored, original or left for review (geojobbot/documents)."""
+    from pathlib import Path
+
     from .documents import engine
     job = engine.Job(title=args.title or "", company=args.company or "", location=args.location or "", url=args.url or "",
                      contact=args.contact or "", language=args.language or "", code=args.code or "")
@@ -264,7 +268,37 @@ def cmd_apply(settings, args) -> int:
         print(exc)
         return 1
     print(engine.summary(report))
+    if args.send_to:
+        from .documents import sender
+        to = sender.recipient_from_posting(job.description) if args.send_to == "auto" else args.send_to
+        if not to:
+            print("  not sent: the posting gives no single address to apply to (use --send-to ADDRESS)")
+            return 2
+        try:
+            sent = sender.send(applications_dir(args), Path(report["folder"]), to, utcnow(), dry_run=args.dry_run)
+        except (sender.SendError, engine.MasterError, OSError) as exc:
+            print(f"  not sent: {exc}")
+            return 2
+        print(f"  {'would send' if args.dry_run else 'sent'} to {sent['to']} ({sent['language']}): {sent['subject']} · "
+              + ", ".join(sent["attachments"]))
     return 0 if report["status"] == "ready" else 2
+
+
+def cmd_send(settings, args) -> int:
+    """E-mail one prepared application folder, in its own language, from the owner's address."""
+    from pathlib import Path
+
+    from .documents import engine, sender
+    try:
+        sent = sender.send(applications_dir(args), Path(args.folder), args.to, utcnow(), test=args.test, dry_run=args.dry_run)
+    except (sender.SendError, engine.MasterError, OSError) as exc:
+        print(f"not sent: {exc}")
+        return 1
+    print(f"{'would send' if args.dry_run else 'sent'} to {sent['to']} from {sent['from']} ({sent['language']})")
+    print(f"  subject: {sent['subject']}\n  attachments: {', '.join(sent['attachments'])}")
+    if args.dry_run:
+        print("\n" + sent["preview"])
+    return 0
 
 
 def cmd_inspect(settings, args) -> int:
@@ -425,7 +459,7 @@ def main(argv=None) -> int:
     p.add_argument("action", choices=["init", "check"])
     p.add_argument("--dir", help="applications folder (default: APPLICATIONS_DIR, or ../applications beside the repository)")
     for name in ("cv-en-html", "cv-fr-html", "css", "cv-en-pdf", "cv-fr-pdf", "letter-fr-html", "letter-fr-pdf",
-                 "letter-en-html", "letter-en-pdf"):
+                 "letter-en-html", "letter-en-pdf", "email-fr", "email-en"):
         p.add_argument(f"--{name}")
     p = sub.add_parser("apply")
     p.add_argument("--title")
@@ -436,6 +470,14 @@ def main(argv=None) -> int:
     p.add_argument("--contact", help="a named recruiter, when the posting gives one")
     p.add_argument("--language", choices=["en", "fr"], help="force the documents' language")
     p.add_argument("--code", help="a stored job's code: its title, employer and kept text (needs the bucket)")
+    p.add_argument("--dir")
+    p.add_argument("--send-to", help="e-mail the application when it is ready; 'auto' = the one address the posting gives")
+    p.add_argument("--dry-run", action="store_true", help="with --send-to: check and show the e-mail, send nothing")
+    p = sub.add_parser("send")
+    p.add_argument("folder", help="a generated application folder (it holds changes_report.json)")
+    p.add_argument("--to", required=True)
+    p.add_argument("--test", action="store_true", help="subject marked [TEST]; may repeat; not counted as the application")
+    p.add_argument("--dry-run", action="store_true", help="check and show the e-mail, send nothing")
     p.add_argument("--dir")
     p = sub.add_parser("inspect")
     p.add_argument("--job")
@@ -456,7 +498,7 @@ def main(argv=None) -> int:
         return 1
     _setup_logging(settings)
     handlers = {"run": cmd_run, None: cmd_run, "validate-sources": cmd_validate, "diagnose": cmd_diagnose,
-                "score": cmd_score, "evaluate": cmd_evaluate, "documents": cmd_documents, "apply": cmd_apply, "inspect": cmd_inspect, "selftest-r2": cmd_selftest_r2,
+                "score": cmd_score, "evaluate": cmd_evaluate, "documents": cmd_documents, "apply": cmd_apply, "send": cmd_send, "inspect": cmd_inspect, "selftest-r2": cmd_selftest_r2,
                 "selftest-telegram": cmd_selftest_telegram, "set-commands": cmd_set_commands, "commands": cmd_commands}
     return handlers[args.command](settings, args)
 

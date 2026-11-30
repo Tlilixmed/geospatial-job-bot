@@ -286,6 +286,7 @@ python -m geojobbot documents init --cv-en-html cv-en.html --cv-fr-html cv-fr.ht
 python -m geojobbot apply --title "Ingénieur SIG (H/F)" --company "Bureau X" --description-file posting.txt [--contact "Mme Y"]
 python -m geojobbot apply --code abc12          # a stored job: its title, employer and kept text (needs the bucket)
 python -m geojobbot documents check             # are the masters still the ones installed?
+python -m geojobbot send <generated folder> --to hr@employer.example [--test] [--dry-run]
 ```
 
 - **Language.** The one the employer asks for ("CV en anglais"), otherwise the posting's own. English → English CV, French →
@@ -300,14 +301,22 @@ python -m geojobbot documents check             # are the masters still the ones
 - **Letter: fields only.** Your letter with its placeholder addressee, date and position filled in (a named contact with
   `--contact`); the body is word for word yours. No reason for applying or knowledge of the employer is written: without a
   fact behind it, it would be invented. There is no "original" for the letter: yours is addressed to a placeholder and
-  dated when it was written, so a letter that cannot be filled is left for **review**. No English letter exists, so English
-  applications get the CV and a review note for the letter. A correction you ask for in the master itself (another e-mail address) is marked in the
+  dated when it was written, so a letter that cannot be filled is left for **review**. The English letter is a
+  sentence-by-sentence translation of the French one, made at the owner's request; it adds no claim. A correction you ask for in the master itself (another e-mail address) is marked in the
   template with the original it replaces (`data-owner-edit`): `init` checks the template against your PDF with the
   original put back, so the correction covers that one change only, and every report lists it.
 - **Review notes.** What the posting asks for and your documents do not hold (salary expectations, references,
   transcripts, a work sample, a form, proof of the right to work) is listed for you to answer.
 - **`changes_report.json`** records, per document, the original file, the generated file, the language and why, the
   decision and why, every change with its source in the master, and every check with its result.
+- **Sending.** `python -m geojobbot send FOLDER --to ADDRESS` (or `apply ... --send-to ADDRESS|auto`) e-mails a
+  prepared application **in its own language**: the e-mail master of that language (`Email_EN.txt`, `Email_FR.txt`,
+  the position filled in) with the CV and letter of that language attached under your file names. `auto` takes the one
+  address the posting gives, never a guessed one. Settings in `applications/.smtp.env` (outside the repository):
+  `SMTP_FROM`, `SMTP_USER`, `SMTP_PASSWORD` (a Gmail app password). Nothing is sent when the application needs review,
+  when a document changed after its checks, when any document or the e-mail shows another address than `SMTP_FROM`, or
+  when that address already received it (`sent.json`). `--test` marks the subject `[TEST]` and may repeat; `--dry-run`
+  shows the e-mail and sends nothing.
 - `documents init` refuses masters that do not print the same words as your PDFs, and every run refuses masters changed
   since `init` (run `init` again after editing your CV).
 

@@ -126,6 +126,14 @@ def init_masters(root: Path, sources: dict[str, Path], now: datetime, renderer=N
                                                       last_page=True))
                     checks += [{"check": f"owner's correction: \"{e['original']}\" becomes \"{e['corrected']}\"", "ok": True,
                                 "detail": e["why"]} for e in edits]
+        from .sender import EMAIL_FILES, SendError, parse_email_master  # local: the sender builds on this module
+        for lang, name in EMAIL_FILES.items():
+            if (stage / name).is_file():
+                try:
+                    parse_email_master((stage / name).read_text(encoding="utf-8"))
+                    checks.append({"check": f"{name} has its subject, attachment names and position", "ok": True, "detail": ""})
+                except SendError as exc:
+                    checks.append({"check": f"{name} has its subject, attachment names and position", "ok": False, "detail": str(exc)})
         failed = [c for c in checks if c["ok"] is False]
         if failed:
             raise MasterError("the masters were not installed: " + "; ".join(f"{c['check']} ({c['detail']})" for c in failed))
@@ -327,6 +335,9 @@ def prepare(root: Path, job: Job, now: datetime, renderer=None) -> dict:
     cv_email = set(re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", CV.visible_text(cv_page.read_text(encoding="utf-8")))) \
         if cv_page is not None and cv_page.is_file() else set()
     documents = [_cv(job, lang, why, folder, out, renderer, now), _letter(job, lang, why, folder, out, renderer, now, cv_email)]
+    for d in documents:  # what was checked is what gets sent: the sender compares these before attaching
+        if d.get("generated_file") and Path(d["generated_file"]).is_file():
+            d["sha256"] = sha256(Path(d["generated_file"]))
     review = requested_items(job.description)
     status = "ready" if all(d["decision"] != REVIEW for d in documents) and not review else "review"
     report = {"created": to_iso(now), "status": status, "folder": str(out),
