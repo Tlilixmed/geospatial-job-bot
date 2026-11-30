@@ -76,6 +76,35 @@ POLITE_RE = re.compile(r"^(?:please\b|pls\b|(?:can|could|would|will) you\b|(?:pe
 ANALYTIC_RE = re.compile(r"\b(compare\w*|comparer|versus|vs|which (?:one|of)|better|worth|recommend\w*|should i|pays? (?:more|most|best|over)|"
                          r"highest (?:pay|salary)|best paid|closing|closes?|deadlines?|this week|cette semaine|lequel|laquelle|lesquels|"
                          r"vaut|conseille\w*|mieux|realistic|chances?)\b")
+# Why a job is hidden, when the user says so: "/hide a3f9c location", "hide a3f9c too senior", "not for me: wrong country".
+# The names are the keys of insights.learning.HIDE_REASONS. A bare word counts only as the whole reason ("/hide code
+# senior"); inside a sentence a phrase is needed, so "remove the senior analyst job a3f9c" stays a plain hide.
+HIDE_REASON_WORDS = {"location": "location", "place": "location", "country": "location", "city": "location", "pays": "location",
+                     "lieu": "location", "level": "level", "senior": "level", "seniority": "level", "junior": "level",
+                     "experience": "level", "niveau": "level", "field": "field", "domain": "field", "domaine": "field",
+                     "specialisation": "field", "specialization": "field"}
+HIDE_REASON_RES = (
+    ("location", re.compile(r"\b(?:wrong|bad|other|different|mauvaise?) (?:location|place|country|city|region|pays|lieu|ville|endroit)\b|"
+                            r"\btoo far\b|\btrop loin\b|\b(?:can ?not|can't|cannot|no way to) (?:work|move|relocate) there\b|"
+                            r"\bno visa\b")),
+    ("level", re.compile(r"\b(?:too|trop) (?:senior|junior|advanced|experienced|experimente)\b|\b(?:under|over)[ -]?qualified\b|"
+                         r"\bnot (?:qualified|senior|experienced) enough\b|\bnot enough experience\b|"
+                         r"\b(?:wrong|mauvais) (?:level|niveau)\b|\bpas assez d ?'?experience\b")),
+    ("field", re.compile(r"\b(?:wrong|other|different|mauvaise?) (?:field|domain|speciali[sz]ation|specialty|discipline|domaine|metier)\b|"
+                         r"\bnot (?:in )?my (?:field|domain|area|speciali\w+)\b|"
+                         r"\b(?:not relevant|irrelevant|unrelated|off topic|hors sujet)\b")),
+)
+RELEVANT_RE = (r"\b(good one|good match|great match|bonne offre|"
+               r"(?:is|as|looks|seems|est) (?:very |really |quite |tres )?(?:relevant|pertinente?))\b")
+
+
+def hide_reason_in(text: str) -> str | None:
+    """The reason a hide gives, or None: no reason, or two at once (which one to learn from would be a guess)."""
+    folded = fold(text).strip(" :,.;-")
+    if folded in HIDE_REASON_WORDS:
+        return HIDE_REASON_WORDS[folded]
+    found = [name for name, pattern in HIDE_REASON_RES if pattern.search(folded)]
+    return found[0] if len(found) == 1 else None
 
 
 def is_question(text: str) -> bool:
@@ -241,12 +270,21 @@ def interpret(text: str, is_code: Callable[[str], bool] = lambda token: False) -
                                 ("withdrawn", r"\b(withdr[ae]w\w*|pulled out|retire ma candidature|changed my mind)\b")):
             if _has(typed, pattern):
                 return "outcome", f"{code} {status}"
-        # "applied to a3f9c", "j'ai postulé", the bare "apply a3f9c"; not "I want to apply to a3f9c" (that is still to come)
-        if _has(typed, r"\b(applied|postule|candidate|sent my cv|envoye\w*|mark\w*)\b") or bare in (["apply"], ["application"], ["postuler"]):
+        # "a3f9c is a good one", "mark a3f9c as relevant": liked without applying. Never from a negation ("not relevant"
+        # hides, below), and an application said in the same breath is the stronger word.
+        if _has(typed, RELEVANT_RE) and not _has(typed, r"\b(not|no|never|pas|non|isnt)\b|n't") and \
+                not _has(typed, r"\b(applied|postule|sent my cv)\b"):
+            return "relevant", code
+        # "applied to a3f9c", "j'ai postulé", the bare "apply a3f9c"; not "I want to apply to a3f9c" (that is still to come),
+        # and not "mark a3f9c as not relevant", which hides
+        if (_has(typed, r"\b(applied|postule|candidate|sent my cv|envoye\w*|mark\w*)\b") and
+                not _has(typed, r"\bmark\w*\b.*\b(not relevant|irrelevant|not for me)\b")) or bare in (["apply"], ["application"], ["postuler"]):
             return "applied", code
         if _has(typed, r"\b(hide|remove|dismiss|discard|drop|delete|skip|not interested|pas interesse\w*|cache\w*|supprime\w*|"
-                       r"enleve\w*|retire\w*|ignore)\b"):
-            return "hide", code
+                       r"enleve\w*|retire\w*|ignore|not for me|not relevant|irrelevant)\b"):
+            words = typed.split()  # the reason, when one is given: right after the code ("hide a3f9c level"), or as a phrase
+            reason = hide_reason_in(" ".join(words[words.index(code) + 1:]) if code in words else "") or hide_reason_in(typed)
+            return "hide", f"{code} {reason}" if reason else code
         return "why", code  # "why a3f9c", "explain a3f9c", "tell me about a3f9c" or the bare code
     if _has(t, r"\b(applications?|candidatures?|applied|apply|applying|postule\w*)\b"):
         return "applied", ""

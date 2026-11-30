@@ -36,7 +36,7 @@ const FAST_READ = new Set(["jobs", "top", "high", "range", "search", "why", "ai"
   "start", "muted", "signals", "sources", "yield", "visa", "prospects"]);
 const VIEW_ALIASES = { yield: "sources" };  // replies Python formatted in advance: index.views[command]
 const FAST_WRITE = new Set(["applied", "outcome", "hide", "unhide", "mute", "unmute", "threshold", "locations", "interns",
-  "possible", "pause", "resume"]);
+  "possible", "pause", "resume", "relevant"]);
 const STATUSES = { applied: "📨", interview: "🎤", offer: "🎉", rejected: "❌", withdrawn: "↩️", ghosted: "👻" };
 const INDEX_KEY = "state/index.json";
 const PREFS_KEY = "state/prefs.json";
@@ -186,7 +186,7 @@ async function readJson(env, key) {
 
 function defaultPrefs() {
   return { paused: false, muted: [], hidden: [], applied: {}, high_threshold: null, medium_threshold: null,
-    preferred_locations: null, exclude_internships: null, notify_possible: null, hidden_info: {}, learning: null,
+    preferred_locations: null, exclude_internships: null, notify_possible: null, hidden_info: {}, relevant: {}, learning: null,
     learning_since: null, my_skills: null };
 }
 async function loadPrefs(env) {
@@ -202,7 +202,7 @@ async function loadPrefs(env) {
   // keep keys this Worker does not know (newer Python versions add some): saving must never drop them
   if (stored && typeof stored === "object") for (const key of Object.keys(stored)) if (stored[key] !== undefined) prefs[key] = stored[key];
   for (const key of ["muted", "hidden"]) if (!Array.isArray(prefs[key])) prefs[key] = [];
-  for (const key of ["applied", "hidden_info"]) if (!prefs[key] || typeof prefs[key] !== "object") prefs[key] = {};
+  for (const key of ["applied", "hidden_info", "relevant"]) if (!prefs[key] || typeof prefs[key] !== "object") prefs[key] = {};
   return prefs;
 }
 /** false when the stored file changed since it was read (R2 conditional put): the caller reloads and tries again. */
@@ -290,6 +290,8 @@ function entry(same, number) {
   if (badge) facts.push(esc(badge));
   if (job.w) facts.push("👀 watched employer");
   if (job.rp) facts.push(esc(job.rp));
+  const learned = job.learned && Math.round(Number(job.learned.adj) || 0);
+  if (learned) facts.push(`🧠 ${learned > 0 ? "+" : "−"}${Math.abs(learned)}`);  // already in the score; /why says by what
   const lines = [head, `   ${facts.join(" · ")}`];
   if (job.ai && job.ai.summary) lines.push(`   💡 ${esc(job.ai.summary)}`);
   if (job.ai && job.ai.concerns) lines.push(`   ⚠️ ${esc(job.ai.concerns)}`);
@@ -475,6 +477,40 @@ function viewSignals(index, arg) {
   return [lines.join("\n")];
 }
 
+// Why a job is hidden. The reason is stored as hidden_info[id].reason and decides what Python's learning takes from the
+// hide (geojobbot.insights.learning.HIDE_REASONS): location = only the country, level = nothing, field or none = everything.
+// The words, phrases and replies are the ones of geojobbot.notifications.intents.hide_reason_in and commands.cmd_hide.
+const HIDE_REASON_WORDS = { location: "location", place: "location", country: "location", city: "location", pays: "location",
+  lieu: "location", level: "level", senior: "level", seniority: "level", junior: "level", experience: "level", niveau: "level",
+  field: "field", domain: "field", domaine: "field", specialisation: "field", specialization: "field" };
+const HIDE_REASON_RES = [
+  ["location", /\b(?:wrong|bad|other|different|mauvaise?) (?:location|place|country|city|region|pays|lieu|ville|endroit)\b|\btoo far\b|\btrop loin\b|\b(?:can ?not|can't|cannot|no way to) (?:work|move|relocate) there\b|\bno visa\b/],
+  ["level", /\b(?:too|trop) (?:senior|junior|advanced|experienced|experimente)\b|\b(?:under|over)[ -]?qualified\b|\bnot (?:qualified|senior|experienced) enough\b|\bnot enough experience\b|\b(?:wrong|mauvais) (?:level|niveau)\b|\bpas assez d ?'?experience\b/],
+  ["field", /\b(?:wrong|other|different|mauvaise?) (?:field|domain|speciali[sz]ation|specialty|discipline|domaine|metier)\b|\bnot (?:in )?my (?:field|domain|area|speciali\w+)\b|\b(?:not relevant|irrelevant|unrelated|off topic|hors sujet)\b/],
+];
+const HIDE_USAGE = "Usage: /hide code — or /hide code location|level|field to say why (wrong place · too senior or junior · wrong specialisation).";
+const HIDE_REASON_NOTES = { location: "📍 Reason: location. Only its country counts against similar jobs.",
+  level: "🎓 Reason: level. The field is right, so nothing counts against similar jobs.",
+  field: "🧭 Reason: wrong field. Its title, skills and domains count against similar jobs." };
+const SPARES_THE_JOB = new Set(["location", "level"]);  // hidden, but not as "not relevant": such a job may still be a good one
+
+/** The reason a hide gives, or null: none, or two at once (which one to learn from would be a guess). */
+function hideReasonIn(text) {
+  const folded = fold(text).replace(/^[\s:,.;-]+|[\s:,.;-]+$/g, "");
+  if (Object.hasOwn(HIDE_REASON_WORDS, folded)) return HIDE_REASON_WORDS[folded];
+  const found = HIDE_REASON_RES.filter(([, pattern]) => pattern.test(folded)).map(([name]) => name);
+  return found.length === 1 ? found[0] : null;
+}
+
+/** Records why a hidden job was hidden, beside its snapshot; false when it is not hidden or already says so. */
+function setReason(prefs, job, reason, now) {
+  if (!prefs.hidden.includes(job.id)) return false;
+  const info = prefs.hidden_info[job.id];
+  if (info && info.reason === reason) return false;
+  prefs.hidden_info[job.id] = { ...(info || { ...snapshot(job), at: now }), reason };
+  return true;
+}
+
 /** Hides or restores one job in prefs; false when it already was that way. */
 function setHidden(prefs, job, hide, now) {
   if (prefs.hidden.includes(job.id) === hide) return false;
@@ -524,11 +560,39 @@ async function mutate(env, index, prefs, command, arg) {
   } else if (command === "locations" && arg) {
     prefs.preferred_locations = onOff === "reset" ? null : arg.split(",").map((p) => p.trim()).filter(Boolean);
     answer = onOff === "reset" ? "Preferred locations reset to the default." : `Preferred locations set to ${esc(prefs.preferred_locations.join(", "))}.`;
-  } else if (command === "hide" || command === "unhide") {
+  } else if (command === "hide") {  // "/hide code [reason]": the reason can also be given, or changed, on a job already hidden
+    const [code, ...rest] = arg.split(/\s+/);
+    const why = rest.join(" ");
+    const reason = hideReasonIn(why);
+    const job = findByCode(index, code);
+    if (!job) return arg ? null : [HIDE_USAGE];  // not in the index: Python looks in the full state
+    if (why && !reason) return [HIDE_USAGE];  // a reason that cannot be read must not become a plain hide
+    answer = `🙈 Hidden: ${esc(job.t)}. /unhide ${job.code} restores it.${reason ? `\n${HIDE_REASON_NOTES[reason]}` : ""}`;
+    const hidden = setHidden(prefs, job, true, now);
+    const reasoned = reason ? setReason(prefs, job, reason, now) : false;
+    if (!hidden && !reasoned) return [answer];  // nothing to write
+  } else if (command === "unhide") {
     const job = findByCode(index, arg);
-    if (!job) return arg ? null : [`Usage: /${command} code`];  // not in the index: Python looks in the full state
-    answer = command === "hide" ? `🙈 Hidden: ${esc(job.t)}. /unhide ${job.code} restores it.` : `Restored: ${esc(job.t)}`;
-    if (!setHidden(prefs, job, command === "hide", now)) return [command === "hide" ? answer : "That job isn't hidden."];  // nothing to write
+    if (!job) return arg ? null : ["Usage: /unhide code"];  // not in the index: Python looks in the full state
+    answer = `Restored: ${esc(job.t)}`;
+    if (!setHidden(prefs, job, false, now)) return ["That job isn't hidden."];  // nothing to write
+  } else if (command === "relevant") {  // "a good one" without applying: a weaker positive label for Python's learning
+    const words = arg.split(/\s+/).filter(Boolean).map((w) => w.replace(/[<>\[\]#.,]/g, ""));
+    const job = findByCode(index, words[0]);
+    if (!job) return null;  // the list of marks, or a job that left the index: Python has the full state
+    if (words.slice(1).some((w) => ["off", "undo", "remove"].includes(w.toLowerCase()))) {
+      if (!Object.hasOwn(prefs.relevant, job.id)) return ["That job isn't marked as a good one."];
+      answer = `↩️ No longer marked as a good one: <b>${esc(prefs.relevant[job.id].title)}</b>`;
+      delete prefs.relevant[job.id];
+    } else {
+      if (Object.hasOwn(prefs.applied, job.id)) return [`You applied to this one: <b>${esc(job.t)}</b>. That already tells me more than a mark would.`];
+      if (prefs.hidden.includes(job.id) && !SPARES_THE_JOB.has((prefs.hidden_info[job.id] || {}).reason)) {
+        return [`That job is hidden as not relevant. /unhide ${job.code} brings it back; /hide ${job.code} location or /hide ${job.code} level says the job itself was right.`];
+      }
+      answer = `👍 Marked as a good one: <b>${esc(job.t)}</b>. Similar jobs get a small lift, less than for an application. /relevant ${job.code} off takes it back.`;
+      if (Object.hasOwn(prefs.relevant, job.id)) return [answer];  // nothing to write
+      prefs.relevant[job.id] = { ...snapshot(job), at: now };
+    }
   } else if (command === "applied" && arg) {
     const job = findByCode(index, arg);
     if (!job) return null;  // not in the index: Python looks in the full state
@@ -728,8 +792,12 @@ async function handleMessage(env, update, text) {
 // A digest carries one number button per entry ("m|<codes>"); a tap opens a single action row under the numbers.
 // callback_data is "<action>|<0-3 job codes>", never a title or an id: the job is always looked up again here.
 //   m open the row · a applied · h hide (every posting of the entry) · u unhide · r undo applied · w why · x close
-const CALLBACK_RE = /^([mahurwx])\|((?:[0-9a-f]{5}){0,3})$/;
+//   l v f why it was hidden: location · level · wrong field (a second row under a hidden entry; at most 17 bytes of data)
+const CALLBACK_RE = /^([mahurwxlvf])\|((?:[0-9a-f]{5}){0,3})$/;
 const TAP_COMMANDS = { a: "applied", h: "hide", u: "unhide", r: "unapply" };
+const TAP_REASONS = { l: "location", v: "level", f: "field" };
+const REASON_BUTTONS = { location: "📍 Location", level: "🎓 Level", field: "🧭 Wrong field" };
+const REASON_MARKS = { location: "📍", level: "🎓", field: "🧭" };  // on the number, after 🙈
 const isGridRow = (row) => row.length > 0 && row.every((b) => String(b.callback_data || "").startsWith("m|"));
 
 function answerCq(env, id, text, alert) {
@@ -749,7 +817,8 @@ function gridButton(keyboard, first) {
       if (!button.callback_data.startsWith(`m|${first}`)) continue;
       const label = String(button.text || "");
       return { button, number: parseInt(label, 10) || 0, codes: button.callback_data.slice(2).match(/.{5}/g) || [],
-        applied: label.includes("✅"), hidden: label.includes("🙈") };
+        applied: label.includes("✅"), hidden: label.includes("🙈"),
+        reason: Object.keys(REASON_MARKS).find((reason) => label.includes(REASON_MARKS[reason])) || null };
     }
   }
   return null;
@@ -763,11 +832,18 @@ function actionRow(grid, state) {
   return [...row, { text: `❓ Why ${number}`, callback_data: `w|${codes[0]}` }, { text: "✖", callback_data: "x|" }];
 }
 
+/** Under a hidden entry: one tap says why it was hidden; the reason on record is ticked. */
+function reasonRow(grid, state) {
+  return Object.entries(TAP_REASONS).map(([action, reason]) => ({
+    text: `${state.reason === reason ? "✓ " : ""}${REASON_BUTTONS[reason]}`, callback_data: `${action}|${grid.codes.join("")}` }));
+}
+
 /** The number rows as delivered, the tapped number relabelled with its state, and its action row when `open`. */
 function keyboardFor(keyboard, grid, state, open) {
   const rows = keyboard.filter(isGridRow).map((row) => row.map((b) => (b === grid.button
-    ? { text: `${grid.number}${state.applied ? "✅" : ""}${state.hidden ? "🙈" : ""}`, callback_data: b.callback_data } : b)));
-  return open ? [...rows, actionRow(grid, state)] : rows;
+    ? { text: `${grid.number}${state.applied ? "✅" : ""}${state.hidden ? `🙈${REASON_MARKS[state.reason] || ""}` : ""}`, callback_data: b.callback_data } : b)));
+  if (!open) return rows;
+  return state.hidden ? [...rows, actionRow(grid, state), reasonRow(grid, state)] : [...rows, actionRow(grid, state)];
 }
 
 async function setKeyboard(env, message, keyboard) {
@@ -790,6 +866,19 @@ async function mutateMany(env, index, prefs, command, codes) {
   if (changed && !(await savePrefs(env, prefs))) return CONFLICT;
   const what = `${esc(jobs[0].t)}${jobs.length > 1 ? ` ×${jobs.length}` : ""}`;
   return [command === "hide" ? `🙈 Hidden: ${what}` : `Restored: ${what}`];
+}
+
+/** Record why the postings of an entry were hidden, written once; a second tap on the same reason writes nothing.
+ * null when none is in the index. */
+async function reasonMany(env, index, prefs, reason, codes) {
+  const jobs = codes.map((code) => findByCode(index, code)).filter(Boolean);
+  if (!jobs.length) return null;
+  if (!jobs.some((job) => prefs.hidden.includes(job.id))) return ["That job isn't hidden."];  // a stale row: nothing to explain
+  const now = new Date().toISOString();
+  let changed = false;
+  for (const job of jobs) changed = setReason(prefs, job, reason, now) || changed;
+  if (changed && !(await savePrefs(env, prefs))) return CONFLICT;
+  return [HIDE_REASON_NOTES[reason]];
 }
 
 async function handleCallback(env, update, cq) {
@@ -833,7 +922,8 @@ async function handleCallback(env, update, cq) {
       return;
     }
     // No shortcut from the label: it may be stale (a typed /unhide), and an unchanged state is not written anyway.
-    const command = TAP_COMMANDS[action];
+    const reason = TAP_REASONS[action];
+    const command = reason ? "hide" : TAP_COMMANDS[action];
     // without the bucket nothing can be read here: the typed command goes to Python, like any other
     const stored = env.INBOX ? await readJson(env, INDEX_KEY) : null;
     // undo needs only the preferences (the application is found by its code), so it works without an index too
@@ -841,7 +931,7 @@ async function handleCallback(env, update, cq) {
     let prefs = null;
     let result = null;
     if (index) {
-      const change = (fresh) => (command === "hide" || command === "unhide"
+      const change = (fresh) => (reason ? reasonMany(env, index, fresh, reason, codes) : command === "hide" || command === "unhide"
         ? mutateMany(env, index, fresh, command, codes) : mutate(env, index, fresh, command, codes[0]));
       prefs = await loadPrefs(env);
       result = await change(prefs);
@@ -853,7 +943,7 @@ async function handleCallback(env, update, cq) {
     }
     if (result === null) {  // an older job, or no bucket: the full state is Python's, which answers the typed command
       await answer("Passed on to the full history; the answer follows in about a minute.");
-      await dispatchToPython(env, update, `/${command} ${codes[0]}`, "");
+      await dispatchToPython(env, update, `/${command} ${codes[0]}${reason ? ` ${reason}` : ""}`, "");
       ok = true;
       return;
     }
@@ -866,8 +956,10 @@ async function handleCallback(env, update, cq) {
         const id = job ? job.id : await appliedId(prefs, code);
         if (id) ids.push(id);
       }
+      const reasons = [...new Set(ids.map((id) => (prefs.hidden_info[id] || {}).reason || null))];
       const state = { applied: ids.length > 0 && Object.hasOwn(prefs.applied, ids[0]),
-        hidden: ids.length > 0 && ids.every((id) => prefs.hidden.includes(id)) };
+        hidden: ids.length > 0 && ids.every((id) => prefs.hidden.includes(id)),
+        reason: reasons.length === 1 ? reasons[0] : null };  // ticked only when every posting of the entry says the same
       await setKeyboard(env, message, keyboardFor(keyboard, grid, state, true));
     }
   } catch (error) {

@@ -10,7 +10,7 @@ AI notes, sponsor hits, run status, help text) and `state/prefs.json` (your pref
 | Answered instantly by the Worker | Handed to the `Telegram commands` workflow ("On it", about a minute) |
 |---|---|
 | `/jobs` `/high` `/range` `/search` `/why` `/ai` `/sponsors` `/visa` `/sources` `/prospects` `/status` `/signals` `/muted` `/help` | `/run` `/pitch` `/prep` `/approach` `/watch` `/unwatch` `/weekly` `/radar` `/skills` `/learning` |
-| `/applied` `/outcome` `/hide` `/unhide` `/mute` `/unmute` `/threshold` `/locations` `/interns` `/possible` `/pause` `/resume` | free-text sentences that would change a setting or record an application |
+| `/applied` `/outcome` `/hide` `/unhide` `/relevant` `/mute` `/unmute` `/threshold` `/locations` `/interns` `/possible` `/pause` `/resume` | free-text sentences that would change a setting or record an application |
 | plain words: `status`, `help`, `top 10`, `high 5`, `ai`, `sponsors`, a bare job code | anything when the index is missing (before the first run with this version) |
 | free text the Worker's AI reads as a **read-only** view (marked `↪ /sponsors · AI`) | |
 
