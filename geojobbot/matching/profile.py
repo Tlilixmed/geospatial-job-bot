@@ -77,7 +77,7 @@ GEO_TITLE_TERMS = [
     r"\bmineral\s+tenure\b", r"\bspatial\s+(?:data|analyst|analysis|information|scientist)\b",
     r"\b(?:mapping|mapper)\b", r"\bmap\s+(?:draft\w*|technician|editor|maker|production)\b",
     r"\bgeographic information\b", r"\bgeodes\w*", r"\bgeodet\w*", r"\bhydrograph\w*", r"\bbathymetr\w*",
-    r"\bearth observation\b", r"\bgeodata\b",
+    r"\bearth observation\b", r"\bgeodata\b", r"\bgeodatabases?\b",
     # French (titles are accent-folded before these run). Buried-network detection (DT-DICT) is surveying work in
     # France; "détection réseau(x)" is also intrusion detection, so the plural without a security word in the title, or a
     # buried-network word, is needed.
@@ -321,6 +321,15 @@ DOMAIN_TERMS = [
     Term("Mineral tenure", 6, (r"\bmineral\s+(?:tenure|claims?|titles?|rights|concessions?)\b",
                                r"\bmining\s+(?:claims?|tenements?|concessions?|titles?)\b", r"\btenements?\b"),
          family="mineral_tenure"),
+    # What a tenure or land-status study looks at. "Open ground" is also plain English, so it needs staking or a map
+    # with it; PLSS is matched in capitals only.
+    Term("Land status & ownership", 4, (
+        r"\bland\s+status\b", r"\bcrown\s+(?:land|grants?)\b", r"\bsurface\s+rights\b", r"\bland\s+ownership\b",
+        r"\bunpatented\b", r"\bparcel\s+fabric\b", r"(?-i:\bPLSS\b)",
+        r"\bopen\s+ground\b(?=[^.;\n]{0,40}\b(?:stak\w+|maps?|claims?|tenure|identif\w+))",
+        r"\b(?:stak\w+|claims?|tenure)\b[^.;\n]{0,40}\bopen\s+ground\b",
+        r"\bstatut\s+foncier\b",
+    ), family="land_admin"),
     Term("Mining", 3, (r"\bmining\b", r"\bmineral\s+exploration\b", r"\bmine\s+(?:site|planning|survey\w*)\b",
                        r"\bmini[èe]re?s?\b", r"\bexploration\s+(?:mini[èe]re|g[ée]ologique)\b",
                        r"\btitres?\s+miniers?\b", r"\bpermis\s+(?:minier|de\s+recherche|d.exploration)\b",
@@ -423,6 +432,50 @@ RESPONSIBILITY_TERMS = [
         r"\b(?:recalage|consolidation|assemblage)\s+(?:de\s+|des\s+)?(?:nuages?\s+de\s+points|scans?)\b",
         r"\bmod[ée]lisation\s+3d\s+(?:[àa]\s+partir\s+(?:de\s+|des\s+)?)?(?:nuages?\s+de\s+points|scans?)\b",
     ), family="lidar"),
+    # The work of a tenure or land analyst: what overlaps what, what is open, what is about to lapse
+    Term("Tenure & claim analysis", 3, (
+        r"\bclaims?\s+overlaps?\b", r"\boverlapping\s+(?:claims|tenures?|tenements?|titles)\b",
+        r"\boverlaps?\s+(?:and\s+conflict\s+)?(?:checks?|analysis|detection)\b[^.;\n]{0,60}\b(?:claims?|tenures?|tenements?|parcels?|titles)\b",
+        r"\b(?:claims?|tenures?|tenements?|titles)\b[^.;\n]{0,60}\boverlaps?\b",
+        r"\bstaking\s+(?:opportunit\w+|programs?|programmes?)\b",
+        r"\b(?:tenure|tenement|claim)\s+(?:database|portfolio|records|layers?|data)\b",
+        r"\bland\s+status\s+(?:maps?|requests?|analysis|research|reports?)\b", r"\bprospectivity\b",
+    ), family="mineral_tenure"),
+    # Designing a geodatabase, as opposed to using one
+    Term("Geodatabase design & validation", 3, (
+        r"\bcoded\s+domains?\b", r"\battribute\s+rules?\b", r"\bversioned\s+(?:editing|geodatabases?|multi-user)\b",
+        r"\bgeodatabases?\s+(?:design|schemas?|administration|validation)\b",
+        r"\b(?:design|administer|model)\w*\s+(?:the\s+|an?\s+)?(?:enterprise\s+|project\s+)?geodatabases?\b",
+        r"\bdata\s+dictionar(?:y|ies)\b(?=[^.;\n]{0,80}\b(?:gis|geodatabases?|spatial|feature)\b)",
+        r"\b(?:gis|geodatabases?|spatial|feature)\b[^.;\n]{0,80}\bdata\s+dictionar(?:y|ies)\b",
+        r"\b(?:mod[èe]le|dictionnaire)s?\s+de\s+donn[ée]es\s+(?:g[ée]ographiques|spatiales|sig)\b",
+    ), family="spatial_db"),
+    # Scripting inside GIS: "Python" alone is any programming job, so the script needs its GIS object in the sentence
+    Term("GIS automation", 3, (
+        r"\b(?:python|arcpy|pyqgis)\s+(?:toolbox(?:es)?|tools)\b", r"\bqgis\s+plugins?\b", r"\bpyqgis\b", r"\bmodel\s?builder\b",
+        r"\bgeoprocessing\s+(?:tools|scripts|models|workflows?)\b",
+        r"\bautomat\w+\b[^.;\n]{0,50}\b(?:gis|geoprocessing|geodatabases?|map\s+production|spatial\s+data|mapping|cartograph\w+)\b",
+        r"\b(?:gis|geoprocessing|geodatabases?|spatial|mapping)\b[^.;\n]{0,50}\bautomat\w+",
+        r"\bautomatis\w+\b[^.;\n]{0,50}\b(?:sig|g[ée]otraitements?|cartograph\w+|donn[ée]es\s+(?:spatiales|g[ée]ographiques))",
+    ), family="gis_scripting"),
+    Term("CAD/GIS conversion", 2, (
+        r"\bcad\s*(?:to|/|-|and)\s*gis\b", r"\bgis\s*(?:to|/|-|and)\s*cad\b",
+        r"\bconver\w+\b[^.;\n]{0,40}\b(?:cad|dwg|dgn|autocad|engineering)\s+(?:drawings?|plans?|files?|data)\b[^.;\n]{0,60}\b(?:gis|geodatabases?)\b",
+        r"\b(?:cad|dwg|dgn|autocad)\b[^.;\n]{0,40}\b(?:to|into|vers)\s+(?:the\s+)?(?:gis|geodatabases?|sig)\b",
+    )),
+    Term("Terrain models (DTM/DSM)", 2, (r"\bd[ts]ms?\b(?=[^.;\n]{0,60}\b(?:lidar|point|terrain|surface|ortho\w*|deliver\w*|produc\w+|d[ts]ms?)\b)",
+                                         r"\b(?:lidar|point|terrain|ortho\w*|produc\w+|generat\w+)\b[^.;\n]{0,60}\bd[ts]ms?\b",
+                                         r"\bdigital\s+(?:terrain|surface|elevation)\s+models?\b",
+                                         r"\bmod[èe]les?\s+num[ée]riques?\s+de\s+(?:terrain|surface|[ée]l[ée]vation)\b"), family="lidar"),
+    Term("Photogrammetric production", 2, (r"\bground\s+control\s+points?\b", r"\bdense\s+(?:point\s+)?clouds?\b",
+                                           r"\borthomosa[iï]\w+", r"\bpoints?\s+d.appui\b"), family="photogrammetry"),
+    # Keeping a utility network's records right: the candidate's Smallworld work
+    Term("Network data maintenance", 3, (
+        r"\b(?:updat|maintain|integrat|harmoni[sz]|validat)\w*\b[^.;\n]{0,80}\b(?:fib(?:re|er)|network|cables?|poles?|outside\s+plant)\b[^.;\n]{0,80}"
+        r"\b(?:smallworld|gis|as-?built|autocad)\b",
+        r"\b(?:smallworld|gis)\b[^.;\n]{0,80}\b(?:fib(?:re|er)|network|cables?)\s+(?:data|records|database|routes?)\b",
+        r"\bnetwork\s+(?:records|database)\b(?=[^.;\n]{0,60}\b(?:gis|smallworld|autocad|as-?built)\b)",
+    ), family="utility_gis"),
     Term("Point cloud classification", 2, (r"\bclassif\w+\s+(?:of\s+)?(?:lidar|point)",
                                            r"\bclassification\s+(?:des?\s+)?nuages?\s+de\s+points\b"), family="lidar"),
     # The daily work of a French géomètre-topographe. Museums also do a "récolement" (of their collections), shops an
@@ -489,6 +542,106 @@ SOFTWARE_TITLE_RE = (r"\b(?:full[\s-]?stack|front[\s-]?end|back[\s-]?end|devops|
                      r"machine learning|ml engineer|ai engineer|data scientist|test engineer|calibration|validation engineer|"
                      r"manufacturing|platform engineer)\b")
 SOFTWARE_TITLE_MAX_POINTS = 20
+
+# ---- A generic title whose posting describes geospatial work (matcher.score_job) --------------------------------------
+# "Exploration Data Analyst", "Network Data Technician", "Engineering Data Analyst": the title says little and the work
+# is the candidate's. Such a title earns BODY_LIFT_TITLE_POINTS instead of the generic 12 when the posting names the
+# candidate's own tools (skills part) and describes geospatial work (domain and responsibilities together). Only for
+# support roles: an engineer, developer, scientist or consultant who uses GIS as an input belongs to another profession
+# ("Project Engineer" designing roads with a survey and a GIS layer), and stays a generic title.
+BODY_LIFT_TITLE_POINTS = 28
+BODY_LIFT_MIN_SKILL_POINTS = 15
+BODY_LIFT_MIN_WORK_POINTS = 12  # domain + responsibilities
+BODY_LIFT_TITLE_RE = (r"\b(?:analysts?|technicians?|specialists?|coordinators?|officers?|administrators?|"
+                      r"analystes?|technicien(?:ne)?s?|specialistes?|chargee?s?\s+d.etudes|coordinat(?:eur|rice)s?)\b")
+BODY_LIFT_NOT_RE = (r"\b(?:engineers?|developers?|programmers?|scientists?|consultants?|architects?|drafters?|draftspersons?|"
+                    r"ingenieure?s?|developpeu(?:r|se)s?|dessinat(?:eur|rice)s?|managers?|business\s+intelligence)\b")
+
+# ---- How much a skill counts, by the level it has in config/profile.toml (matcher.skill_points) -----------------------
+# A skill with first experience is neither a strength nor a gap: it counts in part as had and in part as missing. A
+# name that is not in the file (added with /skills) counts in full.
+SKILL_LEVEL_FACTOR = {"professional": 1.0, "project": 0.85, "working": 0.7, "developing": 0.4, "interest": 0.0, "unknown": 0.0}
+
+# ---- A level named in the title when the posting states no number of years (matcher.seniority_points) -----------------
+# With a number, the years rule decides (EXPERIENCE_PENALTY). Without one, "Senior" is a stretch for someone with three
+# years and "Principal" or "Staff" is out of reach in practice. "Lead" is left alone: the candidate has led a team.
+SENIORITY_TITLE_POINTS = ((r"\b(?:principal|staff|distinguished)\b", -20), (r"\b(?:senior|sr\.?|confirmee?)\b", -8))
+SENIORITY_MIN_YEARS = 5  # a candidate with this many years is not marked down for "Senior"
+
+# ---- A product-engineering job under a GIS developer's title (matcher.score_job) --------------------------------------
+# "GIS Developer" is a direct role, because scripting inside GIS is the candidate's work. When the posting is built on
+# three or more general software tools the candidate lacks (C#, .NET, Angular, Kubernetes), it is a software job: the
+# title earns at most SOFTWARE_TITLE_MAX_POINTS, as an explicit software title does.
+DEVELOPER_TITLE_RE = r"\b(?:developers?|programmers?|developpeu(?:r|se)s?)\b"
+DEVELOPER_STACK_MIN = 3
+
+# ---- What kind of geospatial job it is (matcher.role_family), shown with the score ------------------------------------
+# (label, signal families, term names): the label whose terms weigh most wins, and the general one only when no
+# specialised label has ROLE_FAMILY_MIN_WEIGHT.
+ROLE_FAMILIES = (
+    ("Mining & land GIS", {"mineral_tenure", "land_admin", "geology"}, {"Mining"}),
+    ("LiDAR & 3D data", {"lidar", "lidar_tools"}, set()),
+    ("Photogrammetry & remote sensing", {"photogrammetry", "photogrammetry_tools", "remote_sensing"}, {"UAV"}),
+    ("Utility & network GIS", {"utility_gis"}, {"Fiber", "Telecom", "Electric distribution"}),
+    ("Surveying & CAD", {"surveying", "hydrography"}, {"AutoCAD", "MicroStation", "CAD/GIS conversion"}),
+    ("GIS automation & data", {"gis_scripting", "fme", "spatial_db", "geo_libs", "geo_formats"}, {"Python", "SQL"}),
+    ("Web GIS", {"web_mapping"}, set()),
+)
+ROLE_FAMILY_GENERAL = "GIS & cartography"
+ROLE_FAMILY_MIN_WEIGHT = 6
+
+# ---- Requirements that no skill makes up for: a language, a professional licence, a doctorate -------------------------
+# Each one rejects only when the posting REQUIRES it; "is a plus", "preferred", "or equivalent" do not. Patterns run on
+# the accent-folded, lowercased text. Every sentence that ever misled these rules belongs in tests/unit/test_requirements.py.
+LANGUAGE_NAMES = {  # language -> how postings name it (folded)
+    "German": r"german|deutsch(?:kenntnisse)?|allemand", "Dutch": r"dutch|nederlands|neerlandais", "Spanish": r"spanish|espanol|espagnol",
+    "Italian": r"italian|italiano|italien", "Portuguese": r"portuguese|portugues|portugais", "Swedish": r"swedish|svenska|suedois",
+    "Norwegian": r"norwegian|norsk|norvegien", "Danish": r"danish|dansk|danois", "Finnish": r"finnish|suomi|finnois",
+    "Polish": r"polish|polski|polonais", "Japanese": r"japanese|japonais", "Mandarin": r"mandarin|chinese|chinois",
+    "Turkish": r"turkish|turc", "Greek": r"greek|grec", "Czech": r"czech|tcheque", "Hebrew": r"hebrew|hebreu",
+    "Korean": r"korean|coreen", "Russian": r"russian|russe", "French": r"french|francais", "English": r"english|anglais",
+    "Arabic": r"arabic|arabe",
+}
+# "{lang}" is replaced by one language's names. A requirement, not a mention: "our German office" is not one.
+LANGUAGE_REQUIRED = (
+    r"\b(?:fluent|fluency|proficient|proficiency|native|business|professional|working|excellent|strong|very\s+good)\s+"
+    r"(?:level\s+(?:of|in)\s+|command\s+of\s+|knowledge\s+of\s+|written\s+and\s+spoken\s+|spoken\s+and\s+written\s+|in\s+)?(?:{lang})\b",
+    r"\b(?:{lang})\s*(?:\(?\s*(?:level\s+)?[bc][12]\s*\)?\s*|speak\w+\s+|language\s+skills\s+|skills\s+)?(?:is\s+|are\s+)?"
+    r"(?:required|mandatory|essential|a\s+must|necessary|indispensable|exige\w*|requis\w*|obligatoire|imperati\w+)\b",
+    r"\b(?:must|need\s+to|required\s+to|have\s+to)\s+(?:be\s+able\s+to\s+)?(?:speak|write|communicate\s+in|be\s+fluent\s+in|work\s+in)\s+(?:{lang})\b",
+    r"\b(?:{lang})\s*\(?\s*(?:level\s+)?c[12]\b", r"\b(?:flie(?:ss|ß)end|verhandlungssicher\w*|sehr\s+gute)\s+(?:{lang})\b",
+    r"\b(?:maitrise|pratique\s+courante|bonne\s+connaissance)\s+(?:de\s+l.|du\s+|de\s+la\s+langue\s+|de\s+)?(?:{lang})\b",
+    r"\b(?:{lang})\s+(?:courant|couramment|bilingue|fluent|native)\b",
+)
+# What lifts a requirement in the same sentence (also used for the licence and the doctorate)
+REQUIREMENT_WAIVED = (r"\b(?:a\s+plus|an?\s+(?:asset|advantage|bonus)|nice\s+to\s+have|prefer\w*|desir\w+|beneficial|advantageous|helpful|"
+                      r"not\s+(?:required|needed|necessary|essential|mandatory)|optional|ideally|would\s+be\s+(?:great|good|welcome)|"
+                      r"un\s+(?:plus|atout)|souhait\w+|apprecie\w*|serait\s+un|or\s+equivalent|ou\s+equivalent|or\s+(?:be\s+)?working\s+toward\w*|"
+                      r"willing\s+to\s+(?:learn|obtain)|or\s+eligib\w+)\b")
+# A licence to practise that the candidate does not hold. A driving licence is not one, and neither is a licensed
+# surveyor somebody else is ("under the direction of a licensed land surveyor").
+LICENCE_REQUIRED = (
+    r"\b(?:must|required\s+to|shall|need\s+to)\s+(?:hold|have|possess|be|maintain)\s+(?:a\s+|an\s+)?(?:current\s+|valid\s+|active\s+)?"
+    r"(?:\w+\s+){0,3}?(?:licen[cs]ed?|registered|commissioned)\s+(?:\w+\s+){0,3}?(?:land\s+)?surveyor\b",
+    r"\blicen[cs]e\s+(?:from|with|issued\s+by)\s+(?:the\s+)?(?:association|ordre|board|corporation)\s+of\s+(?:\w+\s+){0,4}?(?:land\s+)?surveyors\b",
+    r"\b(?:professional\s+(?:land\s+)?surveyor|land\s+surveyor|professional\s+engineer|p\.?\s?eng\.?|pls|rpls|ols|als|bcls|cls)\s*"
+    r"(?:\(\s*\w+\s*\)\s*)?(?:licen[cs]e|licensure|registration|designation|commission)\b[^.;\n]{0,60}\b(?:required|mandatory|essential|must)\b",
+    r"\b(?:required|mandatory|essential|must\s+(?:hold|have))\b[^.;\n]{0,40}\b(?:professional\s+(?:land\s+)?surveyor|land\s+surveyor|"
+    r"professional\s+engineer|p\.?\s?eng\.?)\s*(?:\(\s*\w+\s*\)\s*)?(?:licen[cs]e|licensure|registration|designation)\b",
+    r"\bsurveyor\s+in\s+responsible\s+charge\b", r"\bsign\s+and\s+seal\b",
+    r"\binscrit\w*\s+(?:a|au\s+tableau\s+de)\s+l.ordre\s+des\s+geometres[- ]experts\b", r"\bgeometre[- ]expert\s+(?:dplg|inscrit)\b",
+)
+LICENCE_TITLES = ["Professional Land Surveyor", "Licensed Land Surveyor", "Licensed Surveyor", "Registered Land Surveyor",
+                  "Registered Professional Land Surveyor", "Ontario Land Surveyor", "Alberta Land Surveyor",
+                  "British Columbia Land Surveyor", "BC Land Surveyor", "Canada Lands Surveyor", "Licensed Cadastral Surveyor"]
+# A doctorate, for a candidate whose diploma is at master's level (EQF 7). "Master's or PhD" asks for either.
+DOCTORATE_REQUIRED = (
+    r"\b(?:ph\.?\s?d|doctorate|doctoral\s+degree|doctorat|d\.?\s?phil)\b[^.;\n]{0,80}\b(?:required|mandatory|essential|necessary|exige\w*|requis\w*|obligatoire)\b",
+    r"\b(?:requires?|required|must\s+(?:have|hold)|holds?|holding|completed|titulaire\s+d.un)\s+(?:a\s+|an\s+|un\s+)?(?:completed\s+)?"
+    r"(?:ph\.?\s?d|doctorate|doctoral\s+degree|doctorat)\b",
+)
+DOCTORATE_ALTERNATIVE = r"\b(?:master\w*|m\.?\s?sc|m\.?\s?eng|bachelor\w*|b\.?\s?sc|engineering\s+degree|ingenieur|bac\s*\+\s*5)\b"
+DOCTORATE_EQF = 8
 
 # Work authorisation. Three kinds of wording, kept apart because they behave differently (geojobbot/matching/matcher.py):
 #   SPONSORSHIP_REFUSED     the employer says it will not sponsor: rejects, and cancels any "offer" wording elsewhere
@@ -561,6 +714,26 @@ CITIZENSHIP_RESTRICTED = [
     r"\bhabilitation (?:de securite|secret)\b",
 ]
 WORK_AUTH_REQUIRED = SPONSORSHIP_REFUSED + WORK_AUTH_DEMANDED + CITIZENSHIP_RESTRICTED  # kept for callers that want them all
+# A remote job open only to people who live in one country: it cannot be done from the candidate's. Read for remote
+# jobs only (matcher.work_authorization): "you must be based in France" in an on-site job says where the office is.
+RESIDENCY_REQUIRED = [
+    r"\b(?:must|need to|needs to|required to|have to|should)\s+(?:currently\s+|already\s+)?(?:reside|live|be\s+(?:currently\s+)?(?:based|located|resident|residing|living|domiciled))\s+"
+    r"(?:in|within)\s+" + _PLACE,
+    r"\b(?:open|available|limited|restricted)\s+(?:only\s+)?to\s+(?:candidates|applicants|residents|people|those|individuals)\s+"
+    r"(?:who\s+(?:are|live|reside)\s+)?(?:currently\s+)?(?:based\s+|located\s+|living\s+|residing\s+|resident\s+)?(?:in|of|within)\s+" + _PLACE,
+    r"\b(?:only|exclusively)\s+(?:open\s+to\s+|considering\s+|accepting\s+|hiring\s+)?(?:candidates|applicants|residents|people)\s+"
+    r"(?:who\s+(?:are|live|reside)\s+)?(?:based\s+|located\s+|living\s+|residing\s+|resident\s+)?(?:in|of|within)\s+" + _PLACE,
+    r"\bresidents?\s+of\s+" + _PLACE + r"[a-z ]{0,20}\s+only\b",
+    r"\b(?:u\.?s\.?a?|u\.?k|eu|canada|australia|europe)[- ]based\s+(?:candidates|applicants)\s+only\b",
+    r"\b(?:remote|work\s+from\s+home)\s+(?:within|inside|in)\s+" + _PLACE + r"[a-z ]{0,20}\s+only\b",
+    r"\b(?:doit|devez)\s+(?:resider|etre\s+(?:base|domicilie|resident)\w*)\s+(?:en|au|aux)\s+",
+]
+# Help with the move, which is not a visa: said in the alert, never counted as sponsorship.
+RELOCATION_OFFERED = [
+    r"\brelocation\s+(?:assistance|package|support|allowance|bonus|benefits?|expenses)\b(?!\s*(?:is\s+|are\s+)?(?:not\b|unavailable))",
+    r"\b(?:we|will|can)\s+(?:offer|provide|cover|pay)\w*\s+(?:a\s+|your\s+|for\s+)?relocation\b",
+    r"\baide\s+(?:a\s+la\s+|au\s+)(?:mobilite|demenagement|relocalisation)\b", r"\bprime\s+d.installation\b",
+]
 # Wording that only asks for the right to work where the candidate already lives (remote-from-anywhere roles).
 WORK_AUTH_COMPATIBLE = [
     r"\b(?:authori[sz]ed|eligible|entitled|permitted|able|allowed|right) to work in (?:their|your|the|his|her) "
@@ -599,3 +772,7 @@ class MatchConfig:
     home_countries: list[str] = field(default_factory=lambda: ["Tunisia"])  # no work authorisation needed there
     my_skills: list[str] = field(default_factory=list)  # empty = CANDIDATE_SKILLS
     my_years: int = CANDIDATE_YEARS
+    # skill -> level, from config/profile.toml; an empty dict counts every skill in full (matcher.skill_points)
+    skill_levels: dict = field(default_factory=lambda: {s.name: s.level for s in CANDIDATE.skills if s.matcher})
+    languages: list[str] = field(default_factory=lambda: list(CANDIDATE.languages))  # a posting requiring another one is rejected
+    eqf_level: int = CANDIDATE.eqf_level  # 7 = master's level: a posting requiring a doctorate is rejected

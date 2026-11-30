@@ -38,6 +38,7 @@ class Candidate:
     summary: str = ""
     education: str = ""
     preferences: str = ""
+    eqf_level: int = 0  # European Qualifications Framework level of the highest diploma (6 bachelor, 7 master, 8 doctorate)
     skills: tuple[Skill, ...] = ()
     experience: tuple[dict, ...] = field(default_factory=tuple)
 
@@ -86,6 +87,9 @@ def load(path=None) -> Candidate:
     languages = who.get("languages") or []
     if not isinstance(languages, list) or not all(isinstance(x, str) and x.strip() for x in languages):
         raise ValueError(f"{source}: languages must be a list of names")
+    eqf = who.get("eqf_level", 0)
+    if isinstance(eqf, bool) or not isinstance(eqf, int) or not 0 <= eqf <= 8:
+        raise ValueError(f"{source}: eqf_level must be a whole number from 0 to 8")
     skills, seen = [], set()
     for row in data.get("skills") or []:
         name = _text(row, "name", f"{source} [[skills]]", required=True)
@@ -112,6 +116,7 @@ def load(path=None) -> Candidate:
         summary=_text(who, "summary", f"{source} [candidate]"),
         education=_text(who, "education", f"{source} [candidate]"),
         preferences=_text(who, "preferences", f"{source} [candidate]"),
+        eqf_level=eqf,
         skills=tuple(skills),
         experience=tuple(dict(row) for row in data.get("experience") or []),
     )

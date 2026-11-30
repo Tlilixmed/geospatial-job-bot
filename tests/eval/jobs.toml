@@ -802,3 +802,125 @@ Develop hyperspectral and multispectral classification methods for crop monitori
 processing chains in Python and Google Earth Engine, validate products against field campaigns and publish the
 methods. A PhD in remote sensing or a related field is required, with a record of peer-reviewed publications.
 '''
+
+# ---------------------------------------------------------------- guards for the rules on language, licence, degree, seniority and generic titles
+# Each rule that rejects has a posting here that it must NOT reject, and each rule that accepts has one it must not accept.
+
+[[job]]
+id = "gis-analyst-german-a-plus"
+type = "gis_analyst"
+grade = 3
+note = "A language named as an advantage is not a requirement."
+title = "GIS Analyst"
+location = "Vienna, Austria"
+description = '''
+Maintain project geodatabases for an international engineering team, perform spatial analysis, automate data validation
+with Python and produce maps in ArcGIS Pro and QGIS. The working language is English; knowledge of German is a plus
+but not required. 2 years of GIS experience. We sponsor work permits for non-EU candidates.
+'''
+
+[[job]]
+id = "survey-technician-under-licensed-surveyor"
+type = "survey_mapping"
+grade = 2
+note = "Mentions a licence that somebody else holds."
+title = "Survey Technician"
+location = "Halifax, NS, Canada"
+description = '''
+Work under the direction of a licensed land surveyor. Process GNSS and total station data, draft survey plans in
+AutoCAD, maintain the survey control database in ArcGIS Pro and prepare topographic and as-built deliverables.
+Mostly office based. Diploma or degree in geomatics and 1 to 3 years of experience.
+'''
+
+[[job]]
+id = "remote-sensing-analyst-msc-or-phd"
+type = "lidar_production"
+grade = 2
+note = "A doctorate offered as one of two ways in is not a requirement."
+title = "Remote Sensing Analyst"
+location = "Montpellier, France"
+description = '''
+Process drone and satellite imagery for agricultural and forestry clients: orthomosaics, DTM/DSM, land-cover
+classification in QGIS and Python, and quality control of deliverables. A master's degree or PhD in geomatics, remote
+sensing or a related field is expected. Experience with photogrammetry software such as Metashape is appreciated.
+2 years of experience.
+'''
+
+[[job]]
+id = "principal-geospatial-consultant"
+type = "level"
+grade = 0
+note = "A level named in the title, with no number of years to read."
+title = "Principal Geospatial Consultant"
+location = "London, United Kingdom"
+description = '''
+Lead our geospatial advisory practice for infrastructure clients. Shape proposals and win bids, act as technical
+authority on GIS strategy and data governance, direct delivery teams and build senior client relationships. An
+extensive track record of leading large consulting engagements in GIS and spatial data is essential.
+'''
+
+[[job]]
+id = "senior-gis-analyst-no-years"
+type = "level"
+grade = 1
+note = "Senior in the title, no years stated: a stretch, not out of reach for someone who has led a team."
+title = "Senior GIS Analyst"
+location = "Lyon, France"
+description = '''
+Take the lead on spatial analysis and geodatabase design for the regional planning agency. Define data standards,
+automate validation with Python, mentor two junior analysts and present results to elected officials. Strong command
+of ArcGIS Pro and QGIS is required, with solid experience of enterprise geodatabases. French required.
+'''
+
+[[job]]
+id = "engineering-data-analyst"
+type = "broader"
+grade = 2
+note = "The brief's fourth tier: a generic title, spatial data work throughout."
+title = "Engineering Data Analyst"
+location = "Aberdeen, United Kingdom"
+description = '''
+Manage the spatial asset data of our pipeline integrity team. Maintain the geodatabase in ArcGIS Pro, convert CAD
+drawings and as-built plans to GIS, validate attributes with Python scripts, run spatial analysis of inspection results
+and produce maps for integrity reports. 2 years of experience with GIS data management. Skilled Worker visa
+sponsorship is available.
+'''
+
+[[job]]
+id = "gis-developer-python"
+type = "gis_automation"
+grade = 2
+note = "A developer title whose work is GIS scripting, not product engineering."
+title = "GIS Developer"
+location = "Tunis, Tunisia"
+description = '''
+Automate our mapping production: build geoprocessing tools and Python toolboxes for ArcGIS Pro, write PyQGIS scripts
+for data validation, publish web maps with Leaflet and JavaScript, and maintain the geodatabase behind them. Basic
+Docker knowledge is a plus. 2 years of experience in GIS development.
+'''
+
+[[job]]
+id = "bi-analyst-gis-a-plus"
+type = "software_incidental"
+grade = 0
+note = "A generic title must not be lifted by a line of GIS tools named as extras."
+title = "Business Intelligence Analyst"
+location = "Montreal, QC, Canada"
+description = '''
+Build Power BI dashboards and SQL data models for the retail operations team, automate reporting with Python and
+present findings to store managers. Experience mapping store catchments in ArcGIS Pro or QGIS is a plus. 3 years of
+experience in business intelligence, strong SQL and data-warehouse skills required.
+'''
+
+[[job]]
+id = "civil-engineer-roads"
+type = "software_incidental"
+grade = 0
+note = "Another profession that uses GIS and survey data as inputs."
+title = "Project Engineer"
+location = "Lyon, France"
+description = '''
+Design road and drainage schemes in AutoCAD Civil 3D, review topographic surveys from the survey team, use GIS
+(ArcGIS) for route planning and prepare quantities and tender documents. Degree in civil engineering and 3 years of
+experience in highway design required. You will supervise works on site and report to the project director.
+'''

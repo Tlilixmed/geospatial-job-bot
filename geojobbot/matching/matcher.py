@@ -22,6 +22,9 @@ LOCATION_MISMATCH = "LOCATION_MISMATCH"
 LOW_SCORE = "LOW_SCORE"
 EXPERIENCE_GAP = "EXPERIENCE_GAP"  # the posting asks for far more years than the candidate has
 WORK_AUTHORIZATION_REQUIRED = "WORK_AUTHORIZATION_REQUIRED"
+LANGUAGE_REQUIRED = "LANGUAGE_REQUIRED"  # the posting requires a language the candidate does not speak
+LICENCE_REQUIRED = "LICENCE_REQUIRED"    # a licence to practise (land surveyor, professional engineer)
+DEGREE_REQUIRED = "DEGREE_REQUIRED"      # a doctorate
 SPONSORSHIP_EVIDENCE = "Visa sponsorship offered"
 
 SEP = r"[\s\-/&,:|()]+"
@@ -50,6 +53,9 @@ class MatchResult:
     rejection_reasons: list[str] = field(default_factory=list)
     title_only: bool = False
     skill_fit: tuple[int, int] = (0, 0)  # (skills the candidate has, skills the posting names)
+    category: str = ""    # the kind of geospatial job (profile.ROLE_FAMILIES), "" when the posting shows none
+    eligibility: str = ""  # where the work is done and what the posting says about the right to work there
+    confidence: str = ""  # high | medium | low: how much the posting gave the rules to read
 
     @property
     def skill_names(self) -> list[str]:
@@ -167,6 +173,38 @@ def _waived(marks: str, start: int, end: int) -> bool:
                 or WAIVED_AFTER_RE.search(after) or INCLUSIVE_AFTER_RE.search(after))
 
 
+@lru_cache(maxsize=1)
+def _place_res():
+    return [re.compile(p) for p in P.RESIDENCY_REQUIRED], [re.compile(p) for p in P.RELOCATION_OFFERED]
+
+
+def relocation_offered(text: str) -> bool:
+    """Does the posting offer help with the move? Not a visa, so it is reported and never counted as sponsorship."""
+    folded, marks = _folded_with_marks(text)
+    return any(not _negated(folded, m.start(), m.end(), marks) for rx in _place_res()[1] for m in rx.finditer(folded))
+
+
+def eligibility(location: dict, auth_required: bool, sponsorship: bool, relocation: bool, cfg: P.MatchConfig) -> str:
+    """One line for the alert: where the work is done, and what the posting says about the right to work there. A remote
+    job is "remote worldwide" only when the posting says so; a scope that is a region or a country is named as it is."""
+    scope, country = location.get("remote_scope"), location.get("country")
+    if location.get("remote"):
+        place = "remote worldwide" if fold(scope or "") == "worldwide" else f"remote in {scope}" if scope else "remote, scope not stated"
+    else:
+        place = {"hybrid": "hybrid", "onsite": "on site"}.get(location.get("work_mode") or "", "on site" if country else "")
+        place = f"{place} in {country}" if place and country else place
+    homes = {fold(c) for c in cfg.home_countries if c.strip()}
+    if homes and (fold(country or "") in homes or fold(scope or "") in homes):
+        right = "no work permit needed"
+    elif auth_required:
+        right = "existing right to work required"
+    elif sponsorship:
+        right = "sponsorship offered"
+    else:
+        right = "right to work not stated"
+    return " · ".join(part for part in (place, right, "relocation help offered" if relocation else "") if part)
+
+
 def work_authorization(text: str, location: dict, cfg: P.MatchConfig) -> tuple[bool, bool]:
     """Return (requires_existing_authorization, sponsorship_offered) for the posting text.
 
@@ -185,6 +223,9 @@ def work_authorization(text: str, location: dict, cfg: P.MatchConfig) -> tuple[b
                    for m in rx.finditer(marks if rx.flags & re.M else folded))
     restricted = any(not _waived(marks, m.start(), m.end()) for rx in restricted_rx for m in rx.finditer(folded))
     compatible = any(rx.search(folded) for rx in compatible_rx)
+    # a remote job for residents of one country only cannot be done from another one, sponsorship or not
+    resident_only = bool(location.get("remote")) and any(not _waived(marks, m.start(), m.end())
+                                                         for rx in _place_res()[0] for m in rx.finditer(folded))
     country = fold(location.get("country") or "")
     scope = fold(location.get("remote_scope") or "")
     homes = [fold(c) for c in cfg.home_countries if c.strip()]
@@ -194,7 +235,7 @@ def work_authorization(text: str, location: dict, cfg: P.MatchConfig) -> tuple[b
         offered = False
     if at_home or compatible:
         return False, offered
-    required = (refused and not anywhere) or ((demanded or restricted) and not offered)
+    required = (refused and not anywhere) or ((demanded or restricted) and not offered) or resident_only
     return required, offered
 
 
@@ -376,20 +417,104 @@ def software_stack(text: str, have=None) -> set[str]:
     return {found for found in (fold(m.group(0)) for m in _software_res()[0].finditer(text or "")) if found not in owned}
 
 
-def skill_points(skills: list[TermHit], have, cap: int, stack: int = 0, described: bool = True) -> int:
+def level_factor(name: str, levels: dict | None) -> float:
+    """How much of a skill the candidate has, from its level in config/profile.toml: all of a professional skill, part of
+    one with first experience. A skill with no level on record (added with /skills, or implied by another) counts in full."""
+    level = (levels or {}).get(name)
+    return P.SKILL_LEVEL_FACTOR.get(level, 1.0) if level else 1.0
+
+
+def skill_points(skills: list[TermHit], have, cap: int, stack: int = 0, described: bool = True, levels: dict | None = None) -> int:
     """Coverage decides: the share of what the posting asks for that the candidate has, a missing required skill counting
     more than a "nice to have" and a software stack (`stack` tools) counting as missing. A posting naming 13 tools of
     which you have 6 no longer scores the full 25. How much evidence there is only scales it (a single tool is thin
-    evidence, three or four solid ones are not). A posting that names nothing at all earns a small neutral credit."""
+    evidence, three or four solid ones are not). A posting that names nothing at all earns a small neutral credit.
+    `levels` weighs each skill by how well the candidate knows it: the part not known counts as missing."""
     if not skills and not stack:
         return P.NO_TOOLS_NAMED_POINTS if described else 0
     owned = owned_skills(have)
-    have_w = sum(h.weight for h in skills if fold(h.canonical) in owned)
-    lack_w = sum(h.weight * P.MISSING_SKILL_FACTOR.get(h.qualifier or "", 1.0) for h in skills if fold(h.canonical) not in owned)
+    have_w = lack_w = 0.0
+    for h in skills:
+        asked = P.MISSING_SKILL_FACTOR.get(h.qualifier or "", 1.0)
+        known = level_factor(h.canonical, levels) if fold(h.canonical) in owned else 0.0
+        have_w += h.weight * known
+        lack_w += h.weight * (1.0 - known) * asked
     lack_w += stack * P.SOFTWARE_STACK_WEIGHT
     if not have_w:
         return 0
     return round(cap * have_w / (have_w + lack_w) * min(1.0, 0.4 + have_w / cap))
+
+
+@lru_cache(maxsize=1)
+def _requirement_res():
+    languages = {name: [re.compile(p.replace("{lang}", names)) for p in P.LANGUAGE_REQUIRED] for name, names in P.LANGUAGE_NAMES.items()}
+    return (languages, re.compile(P.REQUIREMENT_WAIVED), [re.compile(p) for p in P.LICENCE_REQUIRED],
+            [(title, _phrase_regex(title)) for title in P.LICENCE_TITLES], [re.compile(p) for p in P.DOCTORATE_REQUIRED],
+            re.compile(P.DOCTORATE_ALTERNATIVE))
+
+
+def _sentence_of(marks: str, start: int, end: int) -> str:
+    left = max(marks.rfind(ch, 0, start) for ch in ".;!?\n")
+    rights = [pos for pos in (marks.find(ch, end) for ch in ".;!?\n") if pos != -1]
+    return marks[left + 1: min(rights) if rights else len(marks)]
+
+
+def _required_in(marks: str, patterns, waived: re.Pattern, also_lifts: re.Pattern | None = None) -> bool:
+    """Does one of the patterns state a requirement that its own sentence does not lift ("is a plus", "or equivalent")?"""
+    for rx in patterns:
+        for match in rx.finditer(marks):
+            sentence = _sentence_of(marks, match.start(), match.end())
+            if not waived.search(sentence) and not (also_lifts is not None and also_lifts.search(sentence)):
+                return True
+    return False
+
+
+def missing_languages(text: str, spoken) -> list[str]:
+    """Languages the posting requires and the candidate does not speak ("fluent German (C1) is required")."""
+    languages, waived = _requirement_res()[:2]
+    have = {fold(x) for x in spoken or []}
+    marks = _folded_with_marks(text)[1]
+    return [name for name, patterns in languages.items() if fold(name) not in have and _required_in(marks, patterns, waived)]
+
+
+def licence_required(title: str, text: str) -> bool:
+    """A licence to practise: the title names a licensed profession, or the posting requires the licence."""
+    _, waived, patterns, titles, _, _ = _requirement_res()
+    folded_title = fold(title or "")
+    return any(rx.search(folded_title) for _, rx in titles) or _required_in(_folded_with_marks(text)[1], patterns, waived)
+
+
+def doctorate_required(text: str) -> bool:
+    """A doctorate with no other way in: "a master's degree or PhD" asks for either."""
+    _, waived, _, _, patterns, alternative = _requirement_res()
+    return _required_in(_folded_with_marks(text)[1], patterns, waived, alternative)
+
+
+@lru_cache(maxsize=1)
+def _level_res():
+    return ([(re.compile(p), points) for p, points in P.SENIORITY_TITLE_POINTS], re.compile(P.BODY_LIFT_TITLE_RE),
+            re.compile(P.BODY_LIFT_NOT_RE), re.compile(P.DEVELOPER_TITLE_RE))
+
+
+def seniority_points(title: str, description: str, cfg) -> int:
+    """A level named in the title ("Senior", "Principal") when the posting gives no number of years to judge by."""
+    if int(getattr(cfg, "my_years", P.CANDIDATE_YEARS)) >= P.SENIORITY_MIN_YEARS or required_years(description) is not None:
+        return 0
+    folded = fold(title or "")
+    return next((points for rx, points in _level_res()[0] if rx.search(folded)), 0)
+
+
+def role_family(hits: list[TermHit]) -> str:
+    """The kind of geospatial job, from what the posting names: the specialised label whose terms weigh most, or the
+    general one when none stands out."""
+    if not hits:
+        return ""
+    best, best_weight = P.ROLE_FAMILY_GENERAL, 0
+    for label, families, names in P.ROLE_FAMILIES:
+        weight = sum(h.weight for h in hits if h.family in families or h.canonical in names)
+        if weight >= P.ROLE_FAMILY_MIN_WEIGHT and weight > best_weight:
+            best, best_weight = label, weight
+    return best
 
 
 def _location_points(location: dict, cfg: P.MatchConfig) -> tuple[int, str | None, bool]:
@@ -434,11 +559,21 @@ def score_job(title: str, description: str, location: dict, cfg: P.MatchConfig |
 
     has_description = len(description.strip()) >= 300
     stack = software_stack(full_text, cfg.my_skills)
-    tech_points = skill_points(skills, cfg.my_skills, P.CATEGORY_CAPS["tech"], len(stack), has_description)
-    if _software_res()[1].search(fold(title or "")):
-        title_points = min(title_points, P.SOFTWARE_TITLE_MAX_POINTS)
+    tech_points = skill_points(skills, cfg.my_skills, P.CATEGORY_CAPS["tech"], len(stack), has_description,
+                               getattr(cfg, "skill_levels", None))
     domain_points = _capped(domains, P.CATEGORY_CAPS["domain"])
     resp_points = _capped(resp, P.CATEGORY_CAPS["responsibilities"])
+    folded_title = fold(title or "")
+    _, lift_rx, lift_not_rx, developer_rx = _level_res()
+    # a generic title over geospatial work in the candidate's own tools: the body speaks for the title
+    lifted = (kind == "generic" and has_description and len(families) >= P.MIN_GEO_SIGNALS
+              and tech_points >= P.BODY_LIFT_MIN_SKILL_POINTS and domain_points + resp_points >= P.BODY_LIFT_MIN_WORK_POINTS
+              and bool(lift_rx.search(folded_title)) and not lift_not_rx.search(folded_title))
+    if lifted:
+        title_points = P.BODY_LIFT_TITLE_POINTS
+        title_evidence = f"Geospatial work under a generic title: {(title or '').strip()}"
+    if _software_res()[1].search(folded_title) or (developer_rx.search(folded_title) and len(stack) >= P.DEVELOPER_STACK_MIN):
+        title_points = min(title_points, P.SOFTWARE_TITLE_MAX_POINTS)
     loc_points, loc_evidence, loc_mismatch = _location_points(location or {}, cfg)
 
     rejections: list[str] = []
@@ -460,8 +595,15 @@ def score_job(title: str, description: str, location: dict, cfg: P.MatchConfig |
     exp_points, too_senior = experience_points(description, cfg) if has_description else (0, False)
     if too_senior:
         rejections.append(EXPERIENCE_GAP)
+    if missing_languages(full_text, getattr(cfg, "languages", None) or P.CANDIDATE.languages):
+        rejections.append(LANGUAGE_REQUIRED)
+    if licence_required(title or "", description):
+        rejections.append(LICENCE_REQUIRED)
+    if int(getattr(cfg, "eqf_level", 0) or 0) < P.DOCTORATE_EQF and doctorate_required(description):
+        rejections.append(DEGREE_REQUIRED)
+    level_points = seniority_points(title or "", description if has_description else "", cfg)
     temp_points = temporary_points(title or "", description or "")
-    score = title_points + tech_points + domain_points + resp_points + loc_points + exp_points + temp_points
+    score = title_points + tech_points + domain_points + resp_points + loc_points + exp_points + temp_points + level_points
     title_only = False
     weak_title = kind != "none" and weak_only_title(title or "")
     if weak_title and has_description:
@@ -507,6 +649,9 @@ def score_job(title: str, description: str, location: dict, cfg: P.MatchConfig |
         why.append(loc_evidence)
     if sponsorship:
         why.append(SPONSORSHIP_EVIDENCE)
+    relocation = relocation_offered(full_text)
+    if relocation:
+        why.append("Relocation help offered")
     if title_only:
         why.append("Title-only evidence (source provided no description)")
 
@@ -518,6 +663,7 @@ def score_job(title: str, description: str, location: dict, cfg: P.MatchConfig |
             "responsibilities": resp_points, "location": loc_points,
             **({"experience": exp_points} if exp_points else {}),
             **({"temporary": temp_points} if temp_points else {}),
+            **({"seniority": level_points} if level_points else {}),
         },
         title_kind=kind,
         title_evidence=title_evidence,
@@ -529,4 +675,8 @@ def score_job(title: str, description: str, location: dict, cfg: P.MatchConfig |
         rejection_reasons=list(dict.fromkeys(rejections)),
         title_only=title_only,
         skill_fit=(sum(fold(h.canonical) in owned_skills(cfg.my_skills) for h in skills), len(skills) + len(stack)),
+        category=role_family(skills + domains + resp),
+        eligibility=eligibility(location or {}, auth_required, sponsorship, relocation, cfg),
+        confidence=("low" if not has_description or lifted or weak_title else
+                    "high" if kind in ("direct", "adjacent", "geo_title") and len(skills) + len(domains) + len(resp) >= 5 else "medium"),
     )

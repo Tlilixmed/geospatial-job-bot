@@ -58,6 +58,18 @@ COUNTRIES = {
 }
 # Cities/governorates that postings often list without a country (accent-folded keys).
 CITY_COUNTRIES = {
+    # Australian mining and regional towns: "Kalgoorlie, WA" is Western Australia, not Washington; "Roxby Downs, SA" is
+    # not Saudi Arabia. The two-letter codes WA, SA and NT mean Australia only next to a town known to be there.
+    "kalgoorlie": "Australia", "kalgoorlie-boulder": "Australia", "karratha": "Australia", "port hedland": "Australia",
+    "newman": "Australia", "tom price": "Australia", "paraburdoo": "Australia", "broome": "Australia", "kununurra": "Australia",
+    "geraldton": "Australia", "bunbury": "Australia", "fremantle": "Australia", "mandurah": "Australia", "esperance": "Australia",
+    "leinster": "Australia", "laverton": "Australia", "meekatharra": "Australia", "roxby downs": "Australia",
+    "olympic dam": "Australia", "whyalla": "Australia", "port augusta": "Australia", "mount gambier": "Australia",
+    "alice springs": "Australia", "tennant creek": "Australia", "mount isa": "Australia", "townsville": "Australia",
+    "cairns": "Australia", "mackay": "Australia", "rockhampton": "Australia", "moranbah": "Australia", "toowoomba": "Australia",
+    "gold coast": "Australia", "sunshine coast": "Australia", "wollongong": "Australia", "broken hill": "Australia",
+    "cobar": "Australia", "dubbo": "Australia", "geelong": "Australia", "ballarat": "Australia", "bendigo": "Australia",
+    "launceston": "Australia", "darwin": "Australia", "katherine": "Australia",
     "tunis": "Tunisia", "ariana": "Tunisia", "ben arous": "Tunisia", "la manouba": "Tunisia", "manouba": "Tunisia",
     "sfax": "Tunisia", "sousse": "Tunisia", "monastir": "Tunisia", "nabeul": "Tunisia", "bizerte": "Tunisia",
     "gabes": "Tunisia", "kairouan": "Tunisia", "gafsa": "Tunisia", "medenine": "Tunisia", "tozeur": "Tunisia",
@@ -133,7 +145,9 @@ REMOTE_RE = re.compile(
     r"\bt[ée]l[ée]travail\b|\b[àa]\s+distance\b)",
     re.I,
 )
-HYBRID_RE = re.compile(r"\bhybrid(?:e|es)?\b", re.I)
+# partial telework is a hybrid job, not a remote one: "Télétravail partiel - Paris", "Partially remote", "Remote 2 days a week"
+HYBRID_RE = re.compile(r"\bhybrid(?:e|es)?\b|\bpartial(?:ly)?\s+remote\b|\bremote\s+\d\s*(?:days?|j)\b|"
+                       r"\bt[ée]l[ée]travail\s+(?:partiel|possible|occasionnel|ponctuel|\d)", re.I)
 ONSITE_RE = re.compile(r"\b(on[- ]?site|in[- ]office|office[- ]based|in[- ]person|pr[ée]sentiel|sur\s+site)\b", re.I)
 FULLY_REMOTE_TEXT_RE = re.compile(r"\b(fully|100%|100 %|completely)\s+remote\b", re.I)
 
@@ -210,12 +224,12 @@ def _parse_place(text: str) -> tuple[str | None, str | None, str | None]:
         iso_country = ISO_CODES.get(code) if code and remaining else None
         state = None
         if remaining and tok.isupper():
-            if f in CA_PROVINCES:
+            if f in AU_STATE_CODES and "Australia" in (known_city_country, country):  # "Perth, WA", never "Seattle, WA";
+                state = (AU_STATE_CODES[f], "Australia")                               # "Darwin, NT", not the Northwest Territories
+            elif f in CA_PROVINCES:
                 state = (CA_PROVINCES[f], "Canada")
             elif f in AU_STATES:
                 state = (AU_STATES[f], "Australia")
-            elif f in AU_STATE_CODES and "Australia" in (known_city_country, country):  # "Perth, WA", never "Seattle, WA"
-                state = (AU_STATE_CODES[f], "Australia")
             elif f in US_STATES:
                 state = (US_STATES[f], "United States")
         if f in COUNTRIES and country is None:
@@ -288,7 +302,8 @@ def parse_location(raw: str | None, remote_flag: bool | None = None, workplace_t
         parsed = parse_location(f"{rest}, {ISO_PREFIX[prefixed.group(1)]}", remote_flag, workplace_type)
         parsed.raw = text
         return parsed
-    first = re.split(r";| or | / |\n", text)[0].strip() if text else ""
+    segments = [seg.strip() for seg in re.split(r";| or | / |\n", text) if seg.strip()] if text else []
+    first = segments[0] if segments else ""
     loc = ParsedLocation(raw=text)
 
     mode = normalize_work_mode(workplace_type)
@@ -317,6 +332,14 @@ def parse_location(raw: str | None, remote_flag: bool | None = None, workplace_t
     remainder = re.sub(r"\(\s*\)|\[\s*\]", " ", remainder)
     remainder = re.sub(r"\s+", " ", remainder).strip(" -–—:|,()/")
     if not remainder:
+        # "Remote; Denver, CO": the first part gave the mode, a later one names the place
+        for later in segments[1:]:
+            city, region, country = _parse_place(later)
+            if country:
+                loc.city, loc.region, loc.country = city, region, country
+                if loc.remote and loc.remote_scope is None:
+                    loc.remote_scope = country
+                break
         return loc
 
     whole_scope = scope_from_text(remainder)

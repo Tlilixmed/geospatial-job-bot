@@ -269,10 +269,32 @@ def _assess_rule(rec: dict, rule: dict) -> dict | None:
             "note": rule.get("note"), "url": rule.get("url"), "no_lmia": bool(rule.get("no_lmia"))}
 
 
+def route_country(rec: dict, rules: dict) -> str | None:
+    """The country whose rules decide: where the job is, or, for a remote job open to one country only ("Remote (US
+    only)", which has no place), that country. A remote job limited to a region names no single country and has none."""
+    country = rec.get("country")
+    if country:
+        return country
+    scope = rec.get("remote_scope")
+    return scope if rec.get("remote") and scope in rules["paths"] else None
+
+
+def uncovered_country(rec: dict, settings, rules: dict | None = None) -> str | None:
+    """The job's country when it is abroad and config/visa_paths.toml has no route for it: the bot then says nothing
+    about the visa, which must not be read as "no obstacle"."""
+    rules = rules if rules is not None else load_rules()
+    country = rec.get("country")
+    if not country or country in rules["paths"] or fold(country) in {fold(x) for x in getattr(settings, "home_countries", None) or []}:
+        return None
+    if rec.get("remote") and fold(rec.get("remote_scope") or "") == "worldwide":
+        return None
+    return country
+
+
 def assess(rec: dict, settings, rules: dict | None = None) -> dict | None:
     """Best route for one stored job plus the alternatives, or None when no visa question arises or no rule exists."""
     rules = rules if rules is not None else load_rules()
-    country = rec.get("country")
+    country = route_country(rec, rules)
     if not country or fold(country) in {fold(x) for x in getattr(settings, "home_countries", None) or []}:
         return None
     if rec.get("remote") and fold(rec.get("remote_scope") or "") == "worldwide":

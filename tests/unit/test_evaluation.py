@@ -14,17 +14,13 @@ from geojobbot.main import main
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
 
-# Postings that should alert and do not. All five have a generic title, or one the rules do not read as geospatial: the
-# title is worth 40 of 100 points and the body cannot make up for it.
-KNOWN_MISSED = {
-    "exploration-data-analyst", "geodatabase-administrator", "mineral-land-analyst-us", "natural-resources-technician",
-    "network-data-technician",
-}
-# Postings that must not alert and do: a required language, a professional licence, a doctorate and a .NET product role
-# are not read by the rules (the optional AI review is the only check on them today).
-KNOWN_FALSE_ALERTS = {
-    "gis-analyst-german-required", "gis-developer-dotnet", "ontario-land-surveyor-licensed", "remote-sensing-specialist-phd",
-}
+# Postings that should alert and do not. Until 2026-11-30 there were five, all under a generic title or one the rules
+# did not read as geospatial ("Exploration Data Analyst", "Geodatabase Administrator", "Network Data Technician"...): a
+# generic title over geospatial work in the candidate's own tools is now lifted by the body.
+KNOWN_MISSED: set[str] = set()
+# Postings that must not alert and do. Until 2026-11-30 there were four: a required language, a professional licence, a
+# doctorate and a .NET product role, none of which the rules read.
+KNOWN_FALSE_ALERTS: set[str] = set()
 BRIEF_TYPES = {"mining_gis", "gis_analyst", "land_information", "gis_automation", "survey_mapping", "lidar_advanced",
                "software_incidental", "location_inaccessible", "remote_restricted", "expired"}
 
@@ -49,8 +45,10 @@ def test_the_matcher_on_the_labelled_set():
     assert set(s["false_negatives"]) == KNOWN_MISSED, "a rule change fixed or broke a posting: update KNOWN_MISSED"
     assert set(s["false_positives"]) == KNOWN_FALSE_ALERTS, "a rule change fixed or broke a posting: update KNOWN_FALSE_ALERTS"
     assert s["wrong_reason"] == []  # every rejection with a stated reason is given for that reason
-    # the level measured on 2026-11-30 with the profile file; a change must not go below it
-    assert s["precision"] >= 0.86 and s["recall"] >= 0.83 and s["ranking"] >= 0.76 and s["high_precision"] >= 0.95
+    # measured on 2026-11-30: precision and recall 100%, ranking 90% (87%, 83% and 77% before the rules of that day).
+    # These postings were written by the person who wrote the rules, so the level says the rules do what was meant,
+    # not how they do on postings nobody has seen: tests/eval/holdout.toml is the set for that.
+    assert s["precision"] >= 0.97 and s["recall"] >= 0.97 and s["ranking"] >= 0.88 and s["high_precision"] >= 0.97
 
 
 def test_the_owners_decisions_hold():
@@ -110,9 +108,15 @@ def test_the_measures_are_what_their_names_say():
 def test_the_report_names_what_is_wrong():
     text = E.format_report(run_set(), verbose=True)
     assert "Precision" in text and "Recall" in text and "Ranking" in text
-    assert "Missed (should alert, does not)" in text and '"Geodatabase Administrator"' in text and "NO_RELEVANT_TITLE" in text
-    assert "Wrongly alerted (must not alert, does)" in text and "ontario-land-surveyor-licensed" in text
-    assert "STALE_POSTING" in text  # the verbose list shows why each rejected posting was rejected
+    assert "STALE_POSTING" in text and "LICENCE_REQUIRED" in text  # the verbose list shows why each rejected posting was rejected
+    wrong = E.format_report([
+        outcome("geodatabase-administrator", 3, 24, "rejected", reasons=["NO_RELEVANT_TITLE"]),
+        outcome("licensed-surveyor", 0, 65, "possible"),
+        outcome("by-accident", 0, 30, "rejected", reason="WORK_AUTHORIZATION_REQUIRED", reasons=["LOW_SCORE"]),
+    ])
+    assert "Missed (should alert, does not)" in wrong and "geodatabase-administrator" in wrong and "NO_RELEVANT_TITLE" in wrong
+    assert "Wrongly alerted (must not alert, does)" in wrong and "licensed-surveyor" in wrong
+    assert "Rejected, but not for the expected reason" in wrong and "expected WORK_AUTHORIZATION_REQUIRED" in wrong
 
 
 @pytest.mark.parametrize("text, message", [
@@ -152,5 +156,5 @@ def test_real_cases_come_from_the_owners_own_decisions():
 def test_the_command_prints_the_report(capsys, tmp_path):
     assert main(["evaluate"]) == 0
     out = capsys.readouterr().out
-    assert "postings:" in out and "Precision" in out and "Missed (should alert, does not)" in out
+    assert "postings:" in out and "Precision" in out and "Ranking" in out
     assert main(["evaluate", "--file", str(tmp_path / "missing.toml")]) == 1  # a missing file is said, not skipped

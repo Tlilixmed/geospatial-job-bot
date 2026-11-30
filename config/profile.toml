@@ -34,6 +34,7 @@ Python ETL. Freelance GIS for mineral exploration: mineral tenure and claim maps
 for staking, land status, GIS to CAD conversion and datum transformations.\
 """
 education = "Engineering diploma in geomatics and topography (2023)."
+eqf_level = 7  # the diploma's European Qualifications Framework level (CV): master's level. A posting requiring a doctorate is rejected.
 preferences = """
 Based in Tunisia; will relocate anywhere if the employer sponsors the visa, or work remotely. Looks for GIS, geomatics, \
 LiDAR, photogrammetry, cartography and GIS automation roles, in mining and exploration, utilities, engineering and \
