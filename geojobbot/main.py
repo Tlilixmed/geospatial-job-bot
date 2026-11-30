@@ -5,6 +5,8 @@
   python -m geojobbot diagnose URL        fetch one public URL, extract and explain the score
   python -m geojobbot score --title T [--description-file F] [--location L]   offline scoring
   python -m geojobbot evaluate [--file F] [--verbose] [--real]   measure the matcher on labelled postings (tests/eval/jobs.toml)
+  python -m geojobbot documents init --cv-en-html F ...   install the owner's CV and letter as protected masters
+  python -m geojobbot apply --title T --company C --description-file F   CV and letter for one job (or --code CODE)
   python -m geojobbot inspect [--job Q] [--sources] [--boards STATUS] [--run latest [--grep Q]]
   python -m geojobbot selftest-r2         live R2 round-trip under selftest/ (never touches state)
   python -m geojobbot selftest-telegram   send one test message
@@ -190,6 +192,81 @@ def cmd_evaluate(settings, args) -> int:
     return 0
 
 
+def applications_dir(args) -> "Path":
+    """Private folder for the owner's documents: never inside this (public) repository."""
+    from pathlib import Path
+    return Path(getattr(args, "dir", None) or os.environ.get("APPLICATIONS_DIR")
+                or Path(__file__).resolve().parents[2] / "applications")
+
+
+def cmd_documents(settings, args) -> int:
+    from pathlib import Path
+
+    from .documents import engine
+    root = applications_dir(args)
+    if args.action == "check":
+        try:
+            manifest = engine.load_manifest(root)
+        except (engine.MasterError, OSError, ValueError) as exc:
+            print(exc)
+            return 1
+        print(f"masters intact in {engine.master_dir(root)} (installed {manifest['created']}): {', '.join(sorted(manifest['files']))}")
+        return 0
+    sources = {name: Path(path) for name, path in (
+        ("CV_EN.html", args.cv_en_html), ("CV_FR.html", args.cv_fr_html), ("cv.css", args.css),
+        ("CV_EN.pdf", args.cv_en_pdf), ("CV_FR.pdf", args.cv_fr_pdf),
+        ("Motivation_Letter_FR.html", args.letter_fr_html), ("Motivation_Letter_FR.source.pdf", args.letter_fr_pdf),
+        ("Motivation_Letter_EN.html", args.letter_en_html), ("Motivation_Letter_EN.source.pdf", args.letter_en_pdf)) if path}
+    try:
+        manifest = engine.init_masters(root, sources, utcnow())
+    except (engine.MasterError, OSError) as exc:
+        print(exc)
+        return 1
+    for check in manifest["checks"]:
+        print(f"  {'PASS' if check['ok'] else 'SKIP' if check['ok'] is None else 'FAIL'}  {check['check']} {check['detail']}")
+    print(f"masters installed in {engine.master_dir(root)} (read-only): {', '.join(sorted(manifest['files']))}")
+    return 0
+
+
+def cmd_apply(settings, args) -> int:
+    """The CV and the motivation letter for one job, each tailored, original or left for review (geojobbot/documents)."""
+    from .documents import engine
+    job = engine.Job(title=args.title or "", company=args.company or "", location=args.location or "", url=args.url or "",
+                     contact=args.contact or "", language=args.language or "", code=args.code or "")
+    if args.description_file:
+        with open(args.description_file, encoding="utf-8") as fh:
+            job.description = fh.read()
+    if args.code:  # read-only: the stored job and its kept text
+        from .core.descriptions import DescriptionStore
+        from .utils.text import job_code
+        try:
+            manager = StateManager(build_store(settings), settings.state_prefix)
+            jobs = manager.peek().get("jobs") or {}
+        except ConfigError as exc:
+            print(exc)
+            return 1
+        found = next(((cid, rec) for cid, rec in jobs.items() if job_code(cid) == args.code.strip().lower()), None)
+        if found is None:
+            print(f"no stored job with code {args.code}")
+            return 1
+        cid, rec = found
+        job.title = job.title or rec.get("title") or ""
+        job.company = job.company or rec.get("company") or ""
+        job.location = job.location or rec.get("location_raw") or ""
+        job.url = job.url or rec.get("url") or ""
+        job.description = job.description or DescriptionStore.load(manager).get(cid)
+    if not job.title:
+        print("a job title is needed (--title, or --code of a stored job)")
+        return 1
+    try:
+        report = engine.prepare(applications_dir(args), job, utcnow())
+    except (engine.MasterError, OSError) as exc:
+        print(exc)
+        return 1
+    print(engine.summary(report))
+    return 0 if report["status"] == "ready" else 2
+
+
 def cmd_inspect(settings, args) -> int:
     try:
         store = build_store(settings)
@@ -344,6 +421,22 @@ def main(argv=None) -> int:
     p.add_argument("--file", help="labelled postings (default: tests/eval/jobs.toml)")
     p.add_argument("--verbose", action="store_true", help="list every posting with its score")
     p.add_argument("--real", action="store_true", help="measure on the jobs you applied to and hid (needs the bucket)")
+    p = sub.add_parser("documents")
+    p.add_argument("action", choices=["init", "check"])
+    p.add_argument("--dir", help="applications folder (default: APPLICATIONS_DIR, or ../applications beside the repository)")
+    for name in ("cv-en-html", "cv-fr-html", "css", "cv-en-pdf", "cv-fr-pdf", "letter-fr-html", "letter-fr-pdf",
+                 "letter-en-html", "letter-en-pdf"):
+        p.add_argument(f"--{name}")
+    p = sub.add_parser("apply")
+    p.add_argument("--title")
+    p.add_argument("--company")
+    p.add_argument("--description-file")
+    p.add_argument("--location")
+    p.add_argument("--url")
+    p.add_argument("--contact", help="a named recruiter, when the posting gives one")
+    p.add_argument("--language", choices=["en", "fr"], help="force the documents' language")
+    p.add_argument("--code", help="a stored job's code: its title, employer and kept text (needs the bucket)")
+    p.add_argument("--dir")
     p = sub.add_parser("inspect")
     p.add_argument("--job")
     p.add_argument("--sources", action="store_true")
@@ -363,7 +456,7 @@ def main(argv=None) -> int:
         return 1
     _setup_logging(settings)
     handlers = {"run": cmd_run, None: cmd_run, "validate-sources": cmd_validate, "diagnose": cmd_diagnose,
-                "score": cmd_score, "evaluate": cmd_evaluate, "inspect": cmd_inspect, "selftest-r2": cmd_selftest_r2,
+                "score": cmd_score, "evaluate": cmd_evaluate, "documents": cmd_documents, "apply": cmd_apply, "inspect": cmd_inspect, "selftest-r2": cmd_selftest_r2,
                 "selftest-telegram": cmd_selftest_telegram, "set-commands": cmd_set_commands, "commands": cmd_commands}
     return handlers[args.command](settings, args)
 

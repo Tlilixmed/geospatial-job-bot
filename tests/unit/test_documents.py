@@ -1,0 +1,355 @@
+"""Application documents (geojobbot/documents): masters protected, CV tailored by order only, letter by its fields only,
+and every doubtful case left to the owner. The documents here are invented; a fake renderer stands in for Chrome."""
+import json
+import re
+import stat
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from geojobbot.documents import cv as CV
+from geojobbot.documents import engine as E
+from geojobbot.documents import language
+from geojobbot.documents import letter as L
+from geojobbot.documents import render
+
+NOW = datetime(2026, 11, 30, 9, 0, tzinfo=timezone.utc)
+
+CV_HTML = """<!doctype html>
+<html lang="{lang}"><head><meta charset="utf-8"><title>Jane Doe - CV</title><link rel="stylesheet" href="cv.css"></head>
+<body>
+<header><h1>Jane Doe</h1><p class="contact">Somewhere · jane@example.org</p></header>
+<p class="summary">{summary}</p>
+<h2>{experience}</h2>
+<section class="role"><div class="role-head"><span class="what"><b>Survey Office</b> · Town</span><span class="when">Jan 2024 – Present</span></div><ul><li>{b1}</li><li>{b2}</li><li>{b3}</li></ul></section>
+<section class="role"><div class="role-head"><span class="what"><b>Mapping Firm</b> · City</span><span class="when">Jan 2021 – Dec 2023</span></div><ul><li>{b4}</li><li>{b5}</li></ul></section>
+<h2>Freelance</h2>
+<section class="role"><div class="role-head"><span class="what"><b>GIS Consultant</b> · Remote</span><span class="when">Mar 2025 – Present</span></div><ul><li>{f1}</li><li>{f2}</li></ul></section>
+<h2>{skills}</h2>
+<p class="skill"><b>GIS:</b> ArcGIS Pro, QGIS</p>
+<p class="skill"><b>LiDAR:</b> TerraScan, point clouds</p>
+<p class="skill"><b>Land:</b> mineral tenure, staking research, land status</p>
+<h2>Projects</h2>
+<ul><li><b>Map tool:</b> a Python tool for maps.</li><li><b>Other tools:</b> a mineral tenure checker.</li></ul>
+</body></html>
+"""
+EN = dict(lang="en", summary="Geomatics engineer with three years of GIS and LiDAR work.", experience="Professional experience",
+          skills="Skills", b1="Classified LiDAR point clouds in TerraScan and produced DTM and DSM.",
+          b2="Digitized cadastral parcels from drone imagery.", b3="Mapped mineral claims and land status for exploration clients.",
+          b4="Updated fibre network data in Smallworld from AutoCAD plans.", b5="Designed a geodatabase with coded domains in ArcGIS Pro.",
+          f1="Built drone orthomosaics in Metashape.", f2="Identified open ground for staking and flagged overlapping claims.")
+FR = dict(lang="fr", summary="Ingénieur géomaticien avec trois ans de travail en SIG et LiDAR.", experience="Expérience professionnelle",
+          skills="Compétences", b1="Classification de nuages de points LiDAR sous TerraScan et production de MNT.",
+          b2="Numérisation de parcelles cadastrales sur imagerie drone.", b3="Cartographie des titres miniers pour des clients en exploration.",
+          b4="Mise à jour des réseaux fibre sous Smallworld à partir de plans AutoCAD.", b5="Conception d'une géodatabase avec domaines codés sous ArcGIS Pro.",
+          f1="Orthomosaïques drone sous Metashape.", f2="Identification des terrains ouverts au jalonnement et des claims superposés.")
+LETTER_HTML = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Lettre</title></head><body>
+<p>Jane Doe · jane.letters@example.org</p>
+<p><span data-field="recipient">À l'attention du Responsable des Recrutements</span></p>
+<p><span data-field="department">Service des Ressources Humaines</span></p>
+<p><span data-field="company">Entreprise exemple</span></p>
+<p><span data-field="place_date">Tunisie, le 29 juin 2026</span></p>
+<p>Objet : Candidature au poste <span data-field="subject_position">d'Ingénieur SIG / Géomaticien</span></p>
+<p>Madame, Monsieur, je vous sollicite afin de rejoindre vos équipes en qualité <span data-field="body_position">d'Ingénieur SIG</span>.
+Mon parcours dans la cartographie et le traitement des données géographiques est solide. Je vous prie d'agréer mes salutations.</p>
+</body></html>"""
+
+MINING_POSTING = ("We are an exploration company. You will map mineral claims, check land status and crown grants, identify open "
+                  "ground for staking and flag overlapping claims, and maintain the tenure database in ArcGIS Pro and QGIS. "
+                  "The role supports our geology team with exploration maps and works with the land department every day. "
+                  "You will be part of a friendly team and report to the exploration manager.")
+FRENCH_POSTING = ("Au sein de notre bureau d'études, vous serez chargé de la mise à jour des bases de données géographiques et de la "
+                  "production cartographique sous QGIS et ArcGIS Pro. Vous participerez aux projets de cartographie des réseaux "
+                  "et à la numérisation de plans cadastraux pour nos clients. Le poste est basé à Tunis, avec des déplacements "
+                  "ponctuels sur le terrain. Nous offrons un environnement de travail stimulant et une équipe soudée.")
+GERMAN_POSTING = ("Wir suchen für unser Team in Kassel einen GIS-Spezialisten für die Netzdokumentation. Sie pflegen die Daten "
+                  "der Leitungen in unserem GIS und sind für die Qualität der Dokumentation verantwortlich. Wir bieten Ihnen "
+                  "eine unbefristete Stelle mit flexiblen Arbeitszeiten und ein freundliches Team, das auf Sie wartet. Die "
+                  "Stelle ist ab sofort zu besetzen und wir freuen uns auf Ihre Bewerbung mit Lebenslauf und Zeugnissen.")
+
+
+class FakeRenderer(E.Renderer):
+    """Prints a minimal PDF holding the text a reader would see (headings in capitals, as the CSS does)."""
+
+    def __init__(self, break_pages=False):
+        self.printed = []
+        self.break_pages = break_pages
+
+    def print(self, html_text, css, pdf_path):
+        text = re.sub(r"<h2>(.*?)</h2>", lambda m: "<h2>" + m.group(1).upper() + "</h2>", html_text)
+        body = CV.visible_text(text)
+        pages = b"/Type /Page\n/Type /Page\n" if self.break_pages else b"/Type /Page\n"
+        Path(pdf_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(pdf_path).write_bytes(b"%PDF-1.4\n" + pages + b"BT\n" + body.encode("utf-8") + b"\nET\n%%EOF\n")
+        self.printed.append(Path(pdf_path).name)
+
+    def text(self, pdf_path, page=None):
+        data = Path(pdf_path).read_bytes()
+        return data.split(b"BT\n", 1)[1].split(b"\nET", 1)[0].decode("utf-8")
+
+
+@pytest.fixture
+def root(tmp_path):
+    """An applications folder with masters installed: the CVs' PDFs printed by the fake renderer, as the owner's were."""
+    src = tmp_path / "src"
+    src.mkdir()
+    renderer = FakeRenderer()
+    for name, values in (("CV_EN", EN), ("CV_FR", FR)):
+        (src / f"{name}.html").write_text(CV_HTML.format(**values), encoding="utf-8")
+        renderer.print(CV_HTML.format(**values), None, src / f"{name}.pdf")
+    (src / "cv.css").write_text("body { font-family: Calibri; }", encoding="utf-8")
+    (src / "Motivation_Letter_FR.html").write_text(LETTER_HTML, encoding="utf-8")
+    renderer.print(LETTER_HTML, None, src / "Motivation_Letter_FR.source.pdf")
+    sources = {n: src / n for n in ("CV_EN.html", "CV_FR.html", "cv.css", "CV_EN.pdf", "CV_FR.pdf",
+                                    "Motivation_Letter_FR.html", "Motivation_Letter_FR.source.pdf")}
+    apps = tmp_path / "applications"
+    manifest = E.init_masters(apps, sources, NOW, renderer)
+    assert all(c["ok"] for c in manifest["checks"]), manifest["checks"]
+    yield apps
+    for path in E.master_dir(apps).iterdir():  # let pytest clean up the read-only files
+        path.chmod(stat.S_IWRITE | stat.S_IREAD)
+
+
+def prepare(root, **job):
+    return E.prepare(root, E.Job(**job), NOW, FakeRenderer())
+
+
+def doc(report, name):
+    return next(d for d in report["documents"] if d["document"] == name)
+
+
+# ------------------------------------------------------------------------------------------------ language
+@pytest.mark.parametrize("title, text, expected", [
+    ("GIS Analyst", MINING_POSTING, "en"),
+    ("Technicien SIG", FRENCH_POSTING, "fr"),
+    ("GIS-Spezialist", GERMAN_POSTING, "de"),
+    ("Ingénieur SIG (H/F)", FRENCH_POSTING + " Merci d'envoyer votre CV en anglais.", "en"),   # the employer asks: it wins
+    ("GIS Analyst", MINING_POSTING + " Please submit your application in French.", "fr"),
+    ("Technicien SIG (H/F)", "", "fr"),            # only a title, and it says
+    ("GIS Analyst", "", "en"),
+    ("Projektleiter (m/w/d)", "", "de"),
+    ("XYZ-42", "", None),                           # nothing to tell
+])
+def test_the_language_is_the_one_asked_for_or_the_postings_own(title, text, expected):
+    assert language.detect(title, text)[0] == expected
+
+
+def test_a_posting_that_accepts_either_language_decides_nothing_by_request():
+    assert language.requested_language("Applications in English or French are welcome. CV in English or in French.") is None
+
+
+# ------------------------------------------------------------------------------------------------ masters
+def test_init_copies_the_masters_read_only_and_records_their_hashes(root):
+    folder = E.master_dir(root)
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    assert sorted(manifest["files"]) == ["CV_EN.html", "CV_EN.pdf", "CV_FR.html", "CV_FR.pdf", "Motivation_Letter_FR.html",
+                                         "Motivation_Letter_FR.source.pdf", "cv.css"]
+    assert all(E.sha256(folder / n) == h for n, h in manifest["files"].items())
+    assert not (folder / "CV_EN.pdf").stat().st_mode & stat.S_IWRITE  # read-only
+    assert E.load_manifest(root)["created"] == "2026-11-30T09:00:00Z"
+
+
+def test_a_master_changed_by_hand_is_refused_not_used(root):
+    page = E.master_dir(root) / "CV_EN.html"
+    page.chmod(stat.S_IWRITE | stat.S_IREAD)
+    page.write_text(page.read_text(encoding="utf-8").replace("three years", "ten years"), encoding="utf-8")
+    with pytest.raises(E.MasterError, match="CV_EN.html"):
+        prepare(root, title="GIS Analyst", company="Acme", description=MINING_POSTING)
+    with pytest.raises(E.MasterError, match="documents init"):
+        E.load_manifest(root.parent / "elsewhere")
+
+
+def test_init_refuses_an_html_that_does_not_print_the_owners_pdf(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "CV_EN.html").write_text(CV_HTML.format(**EN), encoding="utf-8")
+    FakeRenderer().print(CV_HTML.format(**EN).replace("three years", "four years"), None, src / "CV_EN.pdf")
+    (src / "Motivation_Letter_FR.html").write_text(LETTER_HTML.replace('data-field="company"', 'data-field="firm"'), encoding="utf-8")
+    with pytest.raises(E.MasterError, match="CV_EN.html prints the words of CV_EN.pdf.*marks every field"):
+        E.init_masters(tmp_path / "apps", {n: src / n for n in ("CV_EN.html", "CV_EN.pdf", "Motivation_Letter_FR.html")},
+                       NOW, FakeRenderer())
+    assert not (tmp_path / "apps").exists()  # nothing installed
+
+
+def test_init_checks_the_letter_against_the_last_page_of_the_owners_pdf(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "Motivation_Letter_FR.html").write_text(LETTER_HTML, encoding="utf-8")
+    FakeRenderer().print(LETTER_HTML.replace("est solide", "est excellent"), None, src / "Motivation_Letter_FR.source.pdf")
+    with pytest.raises(E.MasterError, match="letter page"):
+        E.init_masters(tmp_path / "apps", {n: src / n for n in ("Motivation_Letter_FR.html", "Motivation_Letter_FR.source.pdf")},
+                       NOW, FakeRenderer())
+
+
+# ------------------------------------------------------------------------------------------------ the CV
+def test_a_mining_posting_gets_the_masters_items_in_a_new_order_and_nothing_else(root):
+    report = prepare(root, title="Exploration GIS Analyst", company="Northern Gold", description=MINING_POSTING)
+    cv = doc(report, "CV")
+    assert cv["decision"] == "tailored" and cv["language"] == "en"
+    assert all(c["ok"] for c in cv["validation"]), cv["validation"]
+    moved = {c["item"] for c in cv["changes"] if c["change"] == "moved"}
+    assert any(i.startswith("Mapped mineral claims") for i in moved) and any(i.startswith("Land:") for i in moved)
+    assert cv["changes"][0]["change"] == "section order" and cv["changes"][0]["order"][:2] == ["Freelance", "Professional experience"]
+    assert all(c["source"] for c in cv["changes"])
+    text = (Path(cv["generated_file"])).read_bytes().decode("utf-8")
+    assert text.index("Mapped mineral claims") < text.index("Classified LiDAR")  # within its own role
+    assert text.index("Land:") < text.index("GIS:")
+    assert text.index("Map tool") < text.index("Other tools")                    # the catch-all stays last
+    assert E.load_manifest(root)                                                   # the masters are untouched
+
+
+def test_a_french_posting_gets_the_french_cv(root):
+    cv = doc(prepare(root, title="Technicien SIG (H/F)", company="Bureau Exemple", description=FRENCH_POSTING), "CV")
+    assert cv["language"] == "fr" and cv["original_file"].endswith("CV_FR.pdf") and cv["decision"] in ("tailored", "original")
+
+
+def test_too_little_text_or_nothing_to_move_sends_the_master_byte_for_byte(root):
+    short = doc(prepare(root, title="GIS Analyst", company="Acme", description="Maps in QGIS."), "CV")
+    assert short["decision"] == "original" and "too little text" in short["reason"]
+    assert E.sha256(Path(short["generated_file"])) == E.sha256(E.master_dir(root) / "CV_EN.pdf")
+    plain = ("We are hiring an office assistant for our accounting department. You will answer the phone, file invoices, "
+             "book meetings and keep the archive in order. We offer a friendly team, a modern office and fair pay. ") * 2
+    same = doc(prepare(root, title="Office Assistant", company="Acme", description=plain), "CV")
+    assert same["decision"] == "original" and "already suits" in same["reason"]
+
+
+def test_a_posting_in_a_language_with_no_cv_is_left_for_review(root):
+    report = prepare(root, title="GIS-Spezialist (m/w/d)", company="Netz GmbH", description=GERMAN_POSTING)
+    assert [d["decision"] for d in report["documents"]] == ["review", "review"]
+    assert "never translated" in doc(report, "CV")["reason"] and report["status"] == "review"
+    assert not (Path(report["folder"]) / "CV.pdf").exists()
+
+
+def test_a_copy_that_fails_validation_is_discarded_for_the_original(root, monkeypatch):
+    real = CV.tailor
+
+    def inventive(master, title, description):
+        t = real(master, title, description)
+        t.html = t.html.replace("Mapped mineral claims", "Mapped many mineral claims")  # one unsupported word
+        return t
+
+    monkeypatch.setattr(CV, "tailor", inventive)
+    cv = doc(prepare(root, title="Exploration GIS Analyst", company="Northern Gold", description=MINING_POSTING), "CV")
+    assert cv["decision"] == "original" and "failed validation" in cv["reason"]
+    assert any(c["ok"] is False and "added" in c["detail"] for c in cv["validation"])
+    assert E.sha256(Path(cv["generated_file"])) == E.sha256(E.master_dir(root) / "CV_EN.pdf")
+    assert cv["changes"] == [] and cv["changes_discarded"]  # what was tried is reported, not used
+
+
+def test_a_tailored_copy_that_no_longer_fits_its_page_is_discarded(root):
+    report = E.prepare(root, E.Job(title="Exploration GIS Analyst", company="Northern Gold", description=MINING_POSTING),
+                       NOW, FakeRenderer(break_pages=True))
+    cv = doc(report, "CV")
+    assert cv["decision"] == "original" and any("pages instead of" in c["detail"] for c in cv["validation"])
+
+
+@pytest.mark.parametrize("edit, failing", [
+    (lambda h: h.replace("Jan 2021 – Dec 2023", "Jan 2020 – Dec 2023"), "roles, job titles and dates unchanged"),
+    (lambda h: h.replace("<b>Mapping Firm</b>", "<b>Mapping Firm Ltd</b>"), "roles, job titles and dates unchanged"),
+    (lambda h: h.replace("three years", "four years"), "header, contact details and summary unchanged"),
+    (lambda h: h.replace("<li>Designed a geodatabase with coded domains in ArcGIS Pro.</li>", "")
+                .replace("<li>Classified", "<li>Designed a geodatabase with coded domains in ArcGIS Pro.</li><li>Classified"),
+     "every section holds the master's items, only reordered"),                       # a bullet moved to another role
+    (lambda h: h.replace(", QGIS</p>", ", QGIS, PostGIS</p>"), "no word added or removed"),
+])
+def test_the_proof_catches_every_kind_of_unsupported_change(edit, failing):
+    master = CV_HTML.format(**EN)
+    failed = {c["check"] for c in CV.check(master, edit(master)) if not c["ok"]}
+    assert failing in failed
+    assert all(c["ok"] for c in CV.check(master, CV.tailor(master, "Exploration GIS Analyst", MINING_POSTING).html))
+
+
+def test_weak_evidence_moves_nothing():
+    master = CV_HTML.format(**EN)
+    assert not CV.tailor(master, "Analyst", "We use AutoCAD now and then in our office, which is near the station.").moves
+
+
+# ------------------------------------------------------------------------------------------------ the letter
+def test_the_french_letter_changes_only_its_fields(root):
+    report = prepare(root, title="Technicien SIG (H/F) - CDI", company="Bureau Exemple", description=FRENCH_POSTING,
+                     contact="Mme Ben Ali")
+    letter = doc(report, "Motivation letter")
+    assert letter["decision"] == "tailored" and all(c["ok"] for c in letter["validation"])
+    changed = {c["field"]: c["to"] for c in letter["changes"]}
+    assert changed == {"place_date": "Tunisie, le 30 novembre 2026", "company": "Bureau Exemple",
+                       "subject_position": "de Technicien SIG", "body_position": "de Technicien SIG",
+                       "recipient": "À l'attention de Mme Ben Ali"}
+    assert all(c["source"] for c in letter["changes"])
+    assert any("two different e-mail addresses" in w for w in letter["warnings"])
+    text = Path(letter["generated_file"]).read_bytes().decode("utf-8")
+    assert "Bureau Exemple" in text and "Entreprise exemple" not in text and "29 juin" not in text
+
+
+def test_an_english_posting_has_no_letter_to_send_and_says_why(root):
+    letter = doc(prepare(root, title="Exploration GIS Analyst", company="Northern Gold", description=MINING_POSTING),
+                 "Motivation letter")
+    assert letter["decision"] == "review" and "no English motivation letter" in letter["reason"]
+
+
+def test_a_letter_without_an_employer_is_never_sent_with_the_placeholder(root):
+    letter = doc(prepare(root, title="Technicien SIG", company="", description=FRENCH_POSTING), "Motivation letter")
+    assert letter["decision"] == "review" and "employer's name" in letter["reason"]
+
+
+def test_the_letter_proof_catches_a_change_outside_the_fields():
+    values = L.values_for(LETTER_HTML, company="Acme", position="Cartographe", now=NOW)
+    good = L.fill(LETTER_HTML, values)
+    assert all(c["ok"] for c in L.check(LETTER_HTML, good, values))
+    bad = good.replace("est solide", "est exceptionnel")
+    assert not next(c for c in L.check(LETTER_HTML, bad, values) if c["check"].startswith("every word"))["ok"]
+
+
+@pytest.mark.parametrize("title, position", [
+    ("Ingénieur SIG (H/F)", "Ingénieur SIG"), ("GIS-Spezialist (m/w/d) Netzdokumentation", "GIS-Spezialist Netzdokumentation"),
+    ("Technicien SIG - F/H", "Technicien SIG"), ("Chef de projet SIG H/F - CDI", "Chef de projet SIG"),
+    ("GIS Analyst (Ref 1234)", "GIS Analyst"), ("Contract Manager", "Contract Manager"), ("Chef H/Fils", "Chef H/Fils"),
+])
+def test_the_position_is_named_without_the_postings_markers(title, position):
+    assert L.clean_position(title) == position
+
+
+def test_french_articles_and_dates():
+    assert L.with_article("Ingénieur SIG") == "d'Ingénieur SIG" and L.with_article("Hydrographe") == "d'Hydrographe"
+    assert L.with_article("Technicien SIG") == "de Technicien SIG"
+    assert L.place_date("Tunisie, le 29 juin 2026", datetime(2026, 8, 1)) == "Tunisie, le 1er août 2026"
+
+
+# ------------------------------------------------------------------------------------------------ the application
+def test_what_the_posting_asks_for_and_the_documents_lack_is_listed_for_the_owner(root):
+    asks = FRENCH_POSTING + " Merci d'indiquer vos prétentions salariales et de joindre vos relevés de notes."
+    report = prepare(root, title="Technicien SIG", company="Bureau Exemple", description=asks)
+    assert [r["item"] for r in report["posting_asks_for"]] == ["salary expectations", "transcripts or diploma copies"]
+    assert report["status"] == "review"
+    saved = json.loads((Path(report["folder"]) / "changes_report.json").read_text(encoding="utf-8"))
+    assert saved["documents"][0]["original_file"].endswith("CV_FR.pdf") and saved["masters_verified"]["files"]
+
+
+def test_each_application_gets_its_own_folder(root):
+    a = prepare(root, title="Technicien SIG", company="Bureau Exemple", description=FRENCH_POSTING)
+    b = prepare(root, title="Technicien SIG", company="Bureau Exemple", description=FRENCH_POSTING)
+    assert a["folder"] != b["folder"] and Path(b["folder"]).name.endswith("-2")
+    assert Path(a["folder"]).name == "2026-11-30_Bureau_Exemple_Technicien_SIG"
+
+
+def test_the_summary_lists_decisions_changes_and_warnings(root):
+    text = E.summary(prepare(root, title="Technicien SIG", company="Bureau Exemple", description=FRENCH_POSTING))
+    assert "Motivation letter: tailored (fr)" in text and "two different e-mail addresses" in text
+
+
+def test_the_command_reads_a_posting_file(root, tmp_path, monkeypatch, capsys):
+    from geojobbot.main import main
+    monkeypatch.setattr(E, "Renderer", FakeRenderer)
+    posting = tmp_path / "posting.txt"
+    posting.write_text(FRENCH_POSTING, encoding="utf-8")
+    code = main(["apply", "--dir", str(root), "--title", "Technicien SIG", "--company", "Bureau Exemple",
+                 "--description-file", str(posting)])
+    out = capsys.readouterr().out
+    assert code == 0 and "READY" in out and "Bureau Exemple" in out
+    assert main(["apply", "--dir", str(tmp_path / "none"), "--title", "X"]) == 1  # no masters: said, not guessed
+    assert main(["documents", "check", "--dir", str(root)]) == 0
+
+
+def test_pdf_file_checks():
+    assert render.page_count(b"%PDF-1.4 /Type /Pages /Type /Page /Type /Page") == 2
+    assert render.words("PROFESSIONAL\nexperience d’une") == render.words("PROFESSIONAL experience d'une")

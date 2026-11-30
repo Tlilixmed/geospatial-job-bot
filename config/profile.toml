@@ -42,32 +42,32 @@ municipalities among others. Not interested in internships, pure sales, senior m
 administration (landman, land administrator) without GIS work.\
 """
 
-# ---------------------------------------------------------------- employment (from the CV)
+# ---------------------------------------------------------------- employment (from the master CV of 2026-11-10, the source of truth)
 
 [[experience]]
-employer = "EagleProjects Tunisia"
-role = "Geomatic Specialist"
+employer = "Eagleprojects Tunisia"
+role = "Geomatics Specialist"
 start = "2026-07"
 end = ""  # current
 work = "Point-cloud registration, cleaning and georeferencing; 3D models, meshes and surfaces; work with BIM, CAD and GIS teams."
 
 [[experience]]
 employer = "WOLO Engineering"
-role = "Team Lead"
+role = "GIS Team Lead – Geodatabase Design and Integration"
 start = "2025-12"
-end = "2026-12"
+end = "2026-07"
 work = "Led the design and deployment of a cartographic geodatabase in ArcGIS Pro: data dictionaries, validation pipelines, restitution deliverables."
 
 [[experience]]
 employer = "WOLO Engineering"
-role = "Cartographic Study Specialist"
+role = "GIS Analyst (Chargé d'études cartographiques)"
 start = "2023-12"
 end = "2025-12"
 work = "LiDAR classification (MicroStation, TerraScan), Metashape photogrammetry, Smallworld network data, digitization from drone imagery."
 
 [[experience]]
 employer = "Freelance"
-role = "GIS Consultant, mineral exploration"
+role = "GIS Consultant – Mineral Exploration"
 start = "2025-11"
 end = ""  # current
 work = "Tenure and claim maps, staking opportunities and claim overlaps (PLSS, BLM, Crown grants, LTSA), GIS to CAD plans, Python toolboxes."

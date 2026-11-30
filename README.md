@@ -271,6 +271,44 @@ The bot answers messages from the configured chat only; every other chat is igno
 
 ---
 
+### Application documents: your CV and letter, per job, without one unsupported word
+
+`geojobbot/documents` prepares the CV and the motivation letter for one job from **your own master documents**, which stay
+the authority. They live in a private folder outside this public repository (`APPLICATIONS_DIR`, default `../applications`):
+
+```
+applications/documents/master/       copies of your documents, read-only, with their hashes (manifest.json)
+applications/documents/generated/<date>_<company>_<position>/   CV.pdf · Motivation_Letter.pdf · changes_report.json
+```
+
+```
+python -m geojobbot documents init --cv-en-html cv-en.html --cv-fr-html cv-fr.html --css cv.css     --cv-en-pdf CV_En.pdf --cv-fr-pdf CV_Fr.pdf --letter-fr-html Motivation_Letter_FR.html --letter-fr-pdf letter.pdf
+python -m geojobbot apply --title "Ingénieur SIG (H/F)" --company "Bureau X" --description-file posting.txt [--contact "Mme Y"]
+python -m geojobbot apply --code abc12          # a stored job: its title, employer and kept text (needs the bucket)
+python -m geojobbot documents check             # are the masters still the ones installed?
+```
+
+- **Language.** The one the employer asks for ("CV en anglais"), otherwise the posting's own. English → English CV, French →
+  French CV. Another language, or one that cannot be told, is left for **review**: nothing is ever translated.
+- **CV: tailored or original.** Tailoring is reordering only: the bullets inside a role, the skill rows and the projects,
+  most relevant first (what the work is about counts more than tool names, and weak evidence moves nothing), and the
+  Freelance section before Professional experience for a mining or land job. No word is added, removed or reworded; no
+  date, title or summary is touched. Every copy is proven against the master (same header, same items per section, same
+  roles and dates, same words), printed with Chrome like the master, and checked again as a PDF (opens, same page count,
+  same words as your PDF, right language). A copy that fails is discarded and **your PDF is sent byte for byte**. So is the
+  master when the posting is too short to tailor on, or when its order already suits.
+- **Letter: fields only.** Your letter with its placeholder addressee, date and position filled in (a named contact with
+  `--contact`); the body is word for word yours. No reason for applying or knowledge of the employer is written: without a
+  fact behind it, it would be invented. There is no "original" for the letter: yours is addressed to a placeholder and
+  dated when it was written, so a letter that cannot be filled is left for **review**. No English letter exists, so English
+  applications get the CV and a review note for the letter.
+- **Review notes.** What the posting asks for and your documents do not hold (salary expectations, references,
+  transcripts, a work sample, a form, proof of the right to work) is listed for you to answer.
+- **`changes_report.json`** records, per document, the original file, the generated file, the language and why, the
+  decision and why, every change with its source in the master, and every check with its result.
+- `documents init` refuses masters that do not print the same words as your PDFs, and every run refuses masters changed
+  since `init` (run `init` again after editing your CV).
+
 ## 2. Persistent state in R2
 
 There is no SQLite and no GitHub cache. A single gzipped JSON document is simpler, atomic per PUT, and small: about 210 bytes a job compressed, so roughly 2 MB for ~10k tracked jobs (measured through the real pipeline). The run summary gives the state and index sizes and warns above 8 MB and 1 MB. Jobs with clearly irrelevant titles are counted but not stored, and old rejected records are pruned.
@@ -591,6 +629,7 @@ geojobbot/
   insights/timing.py     application deadlines, closing-soon reminders, reposts
   insights/yields.py     which sources earn their keep
   ai/                    Workers AI client, job review, /pitch
+  documents/             CV and motivation letter per job: language, tailoring by order, letter fields, proofs
   matching/candidate.py  loads config/profile.toml: the candidate's skills, levels and evidence
   matching/profile.py    roles, skills, domains, negatives (edit me)
   matching/matcher.py    deterministic scorer

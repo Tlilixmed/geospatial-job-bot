@@ -49,7 +49,7 @@ def test_the_shipped_profile_loads_and_names_only_skills_the_matcher_knows():
     assert [s.name for s in me.skills if not s.matcher and s.name in known] == []  # a known skill must not be hidden from the scorer
     assert all(s.evidence for s in me.skills if s.owned)
     assert me.experience_years == 3 and set(me.languages) == {"Arabic", "French", "English"}
-    assert [row["employer"] for row in me.experience if not row["end"]] == ["EagleProjects Tunisia", "Freelance"]
+    assert [row["employer"] for row in me.experience if not row["end"]] == ["Eagleprojects Tunisia", "Freelance"]
 
 
 def test_levels_follow_the_evidence_and_the_candidates_own_answers():
