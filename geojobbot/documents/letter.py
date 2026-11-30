@@ -11,6 +11,10 @@ The master is an HTML page whose changeable parts are marked `<span data-field="
 
 Everything else is the master's, word for word, and `check` proves it. Reasons for applying or references to the
 employer are not written: without a fact behind them they would be invented.
+
+A correction the owner asked for in the master itself (another e-mail address) is marked
+`<span data-owner-edit="what the original says" data-why="the owner's instruction">the corrected text</span>`: the master is
+then checked against the owner's PDF with the original put back, and every report lists the correction.
 """
 from __future__ import annotations
 
@@ -23,6 +27,18 @@ from .cv import visible_text
 
 FIELD_RE = re.compile(r'(<span data-field="([a-z_]+)">)(.*?)(</span>)', re.S)
 REQUIRED_FIELDS = {"place_date", "recipient", "department", "company", "subject_position", "body_position"}
+OWNER_EDIT_RE = re.compile(r'<span data-owner-edit="([^"]*)"(?: data-why="([^"]*)")?>(.*?)</span>', re.S)
+
+
+def owner_edits(template: str) -> list[dict]:
+    """The corrections the owner made to the master, each with the original text it replaces."""
+    return [{"original": html.unescape(original), "corrected": html.unescape(corrected), "why": html.unescape(why or "")}
+            for original, why, corrected in OWNER_EDIT_RE.findall(template)]
+
+
+def as_written(template: str) -> str:
+    """The master as the owner's PDF has it: every correction undone, to check the transcription against that PDF."""
+    return OWNER_EDIT_RE.sub(lambda m: m.group(1), template)
 MONTHS_FR = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",
              "décembre")
 

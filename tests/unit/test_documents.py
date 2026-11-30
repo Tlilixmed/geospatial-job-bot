@@ -353,3 +353,49 @@ def test_the_command_reads_a_posting_file(root, tmp_path, monkeypatch, capsys):
 def test_pdf_file_checks():
     assert render.page_count(b"%PDF-1.4 /Type /Pages /Type /Page /Type /Page") == 2
     assert render.words("PROFESSIONAL\nexperience d’une") == render.words("PROFESSIONAL experience d'une")
+
+
+# ------------------------------------------------------------------------------------------------ owner's corrections
+CORRECTED = LETTER_HTML.replace(
+    "jane.letters@example.org",
+    '<span data-owner-edit="jane.letters@example.org" data-why="the owner\'s instruction: the CV\'s address">jane@example.org</span>')
+
+
+def install_letter(tmp_path, template, source_html):
+    src = tmp_path / "src"
+    src.mkdir(exist_ok=True)
+    (src / "Motivation_Letter_FR.html").write_text(template, encoding="utf-8")
+    FakeRenderer().print(source_html, None, src / "Motivation_Letter_FR.source.pdf")
+    return E.init_masters(tmp_path / "apps", {n: src / n for n in ("Motivation_Letter_FR.html", "Motivation_Letter_FR.source.pdf")},
+                          NOW, FakeRenderer())
+
+
+def test_a_correction_the_owner_asked_for_is_checked_with_the_original_put_back(tmp_path):
+    manifest = install_letter(tmp_path, CORRECTED, LETTER_HTML)
+    checks = {c["check"]: c for c in manifest["checks"]}
+    assert any(k.endswith("corrections undone") and c["ok"] for k, c in checks.items())
+    assert any('"jane.letters@example.org" becomes "jane@example.org"' in k for k in checks)
+    assert L.owner_edits(CORRECTED) == [{"original": "jane.letters@example.org", "corrected": "jane@example.org",
+                                         "why": "the owner's instruction: the CV's address"}]
+
+
+def test_a_correction_does_not_cover_any_other_change(tmp_path):
+    sneaky = CORRECTED.replace("est solide", "est exceptionnel")
+    with pytest.raises(E.MasterError, match="corrections undone"):
+        install_letter(tmp_path, sneaky, LETTER_HTML)
+
+
+def test_the_corrected_letter_carries_the_correction_and_says_so(root):
+    folder = E.master_dir(root)
+    page = folder / "Motivation_Letter_FR.html"
+    page.chmod(stat.S_IWRITE | stat.S_IREAD)
+    page.write_text(CORRECTED, encoding="utf-8")
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    manifest["files"]["Motivation_Letter_FR.html"] = E.sha256(page)  # as `documents init` would record it
+    (folder / "manifest.json").chmod(stat.S_IWRITE | stat.S_IREAD)
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    letter = doc(prepare(root, title="Technicien SIG", company="Bureau Exemple", description=FRENCH_POSTING), "Motivation letter")
+    assert letter["decision"] == "tailored" and "warnings" not in letter  # one address in the CV and the letter
+    assert letter["changes"][0] == {"change": "owner's correction in the master", "from": "jane.letters@example.org",
+                                    "to": "jane@example.org", "source": "the owner's instruction: the CV's address"}
+    assert "jane@example.org" in Path(letter["generated_file"]).read_bytes().decode("utf-8")

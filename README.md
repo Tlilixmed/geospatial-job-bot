@@ -301,7 +301,9 @@ python -m geojobbot documents check             # are the masters still the ones
   `--contact`); the body is word for word yours. No reason for applying or knowledge of the employer is written: without a
   fact behind it, it would be invented. There is no "original" for the letter: yours is addressed to a placeholder and
   dated when it was written, so a letter that cannot be filled is left for **review**. No English letter exists, so English
-  applications get the CV and a review note for the letter.
+  applications get the CV and a review note for the letter. A correction you ask for in the master itself (another e-mail address) is marked in the
+  template with the original it replaces (`data-owner-edit`): `init` checks the template against your PDF with the
+  original put back, so the correction covers that one change only, and every report lists it.
 - **Review notes.** What the posting asks for and your documents do not hold (salary expectations, references,
   transcripts, a work sample, a form, proof of the right to work) is listed for you to answer.
 - **`changes_report.json`** records, per document, the original file, the generated file, the language and why, the

@@ -117,8 +117,15 @@ def init_masters(root: Path, sources: dict[str, Path], now: datetime, renderer=N
                 checks.append({"check": f"{page} marks every field", "ok": not absent, "detail": f"missing {absent}" if absent else ""})
                 source = stage / page.replace(".html", ".source.pdf")
                 if source.is_file():  # the letter is the last page of the owner's PDF (it may follow a CV)
-                    checks.append(renderer.same_words(stage / page, source, f"{page} prints the words of the letter page of {source.name}",
+                    template = (stage / page).read_text(encoding="utf-8")
+                    edits = L.owner_edits(template)
+                    written = stage / page.replace(".html", ".as_written.html")  # the corrections undone
+                    written.write_text(L.as_written(template), encoding="utf-8")
+                    label = f"{page} prints the words of the letter page of {source.name}"
+                    checks.append(renderer.same_words(written, source, label + (", corrections undone" if edits else ""),
                                                       last_page=True))
+                    checks += [{"check": f"owner's correction: \"{e['original']}\" becomes \"{e['corrected']}\"", "ok": True,
+                                "detail": e["why"]} for e in edits]
         failed = [c for c in checks if c["ok"] is False]
         if failed:
             raise MasterError("the masters were not installed: " + "; ".join(f"{c['check']} ({c['detail']})" for c in failed))
@@ -290,6 +297,8 @@ def _letter(job: Job, lang: str | None, why_lang: str, folder: Path, out: Path, 
                 "reason": f"the letter failed validation ({failed}). The master cannot go out unchanged either: it is "
                           "addressed to a placeholder employer and dated when it was written"}
     master_values = L.fields(template)
+    corrections = [{"change": "owner's correction in the master", "from": e["original"], "to": e["corrected"],
+                    "source": e["why"] or "the owner"} for e in L.owner_edits(template)]
     warnings = []
     letter_email = set(re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", CV.visible_text(template)))
     if cv_email and letter_email and letter_email != cv_email:
@@ -301,7 +310,7 @@ def _letter(job: Job, lang: str | None, why_lang: str, folder: Path, out: Path, 
                            "subject_position": "the job posting (title)", "body_position": "the job posting (title)",
                            "recipient": "the contact the owner gave"}.get(k, "the owner")}
                for k, v in values.items() if master_values.get(k) != v]
-    return {**report, "decision": TAILORED, "generated_file": str(target), "changes": changes, "validation": checks,
+    return {**report, "decision": TAILORED, "generated_file": str(target), "changes": corrections + changes, "validation": checks,
             "reason": "the master letter with its addressee, date and position filled in; the body is unchanged",
             **({"warnings": warnings} if warnings else {})}
 
@@ -336,7 +345,7 @@ def summary(report: dict) -> str:
         lines.append(f"  {doc['document']}: {doc['decision']} ({doc.get('language') or '?'}) — {doc['reason']}")
         lines += [f"    · {c.get('item') or c.get('field') or c.get('change')}"
                   + (f" ({c['from_position']} → {c['to_position']})" if "from_position" in c else "")
-                  + (f": {c['from']} → {c['to']}" if "field" in c else "") for c in doc.get("changes", [])[:12]]
+                  + (f": {c['from']} → {c['to']}" if "to" in c else "") for c in doc.get("changes", [])[:12]]
         lines += [f"    ! {w}" for w in doc.get("warnings", [])]
         lines += [f"    ✗ {c['check']}: {c['detail']}" for c in doc.get("validation", []) if c["ok"] is False]
     lines += [f"  ! the posting asks for {r['item']}: not in your documents, answer it yourself" for r in report["posting_asks_for"]]
