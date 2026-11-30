@@ -977,3 +977,224 @@ test("Gmail's forwarding code reaches the chat, ringing, only when the sender is
   await deliver(alertMail({ from: "Gmail Team <forwarding-noreply@google.com>", subject, auth: "mx.cloudflare.net; dmarc=fail", body: "Confirm." }), forged.env);
   assert.doesNotMatch(forged.sent[0].text, /Confirmation code/);
 });
+
+// ---------------------------------------------------------------------------- feedback with a reason
+// What Python replies (geojobbot.notifications.commands.HIDE_REASON_NOTES, HIDE_USAGE): the Worker must say the same.
+const NOTES = { location: "📍 Reason: location. Only its country counts against similar jobs.",
+  level: "🎓 Reason: level. The field is right, so nothing counts against similar jobs.",
+  field: "🧭 Reason: wrong field. Its title, skills and domains count against similar jobs." };
+const USAGE = "Usage: /hide code — or /hide code location|level|field to say why (wrong place · too senior or junior · wrong specialisation).";
+const reasonRowOf = (keyboard) => keyboard.find((row) => row.some((b) => /^[lvf]\|/.test(b.callback_data)));
+
+test("/hide takes a reason, stored beside the snapshot where Python's learning reads it; /unhide removes it", async () => {
+  const h = harness({ index: makeIndex([job("gh:acme:1"), job("gh:acme:2", { t: "Remote Sensing Analyst" }), job("gh:acme:3", { t: "Surveyor" })]) });
+  await h.say("/hide 2fd2a location");
+  assert.equal(h.sent.at(-1).text, `🙈 Hidden: Remote Sensing Analyst. /unhide 2fd2a restores it.\n${NOTES.location}`);
+  let prefs = h.stored("state/prefs.json");
+  assert.deepEqual(prefs.hidden, ["gh:acme:2"]);
+  const { at, ...rest } = prefs.hidden_info["gh:acme:2"];
+  assert.deepEqual(rest, { title: "Remote Sensing Analyst", company: "Acme", country: "Canada", skills: ["ArcGIS Pro", "Python"], domains: ["GIS"], reason: "location" });
+  assert.ok(at);
+  await h.say("/hide 2fd2a location");  // the same again, and a bare /hide: nothing to write, the reason stays
+  await h.say("/hide 2fd2a");
+  assert.equal(h.sent.at(-1).text, "🙈 Hidden: Remote Sensing Analyst. /unhide 2fd2a restores it.");
+  assert.equal(h.writes.length, 1);
+  assert.equal(h.stored("state/prefs.json").hidden_info["gh:acme:2"].reason, "location");
+  await h.say("/hide 2fd2a too senior");  // a reason can be changed, in plain words
+  assert.match(h.sent.at(-1).text, /🎓 Reason: level/);
+  assert.equal(h.stored("state/prefs.json").hidden_info["gh:acme:2"].reason, "level");
+  assert.equal(h.stored("state/prefs.json").hidden_info["gh:acme:2"].at, at);  // the hide keeps its date
+  await h.say("/hide 419b7");  // without a reason: exactly what it wrote before reasons existed
+  assert.deepEqual(Object.keys(h.stored("state/prefs.json").hidden_info["gh:acme:1"]).sort(), ["at", "company", "country", "domains", "skills", "title"]);
+  await h.say("/hide 419b7 not my field");
+  assert.equal(h.stored("state/prefs.json").hidden_info["gh:acme:1"].reason, "field");
+  const writes = h.writes.length;
+  for (const unreadable of ["because", "too senior and too far"]) {  // a reason that cannot be read hides nothing
+    await h.say(`/hide 33338 ${unreadable}`);
+    assert.equal(h.sent.at(-1).text, USAGE);
+  }
+  await h.say("/hide");
+  assert.equal(h.sent.at(-1).text, USAGE);
+  assert.equal(h.writes.length, writes);
+  assert.deepEqual(h.stored("state/prefs.json").hidden, ["gh:acme:2", "gh:acme:1"]);
+  await h.say("/unhide 2fd2a");
+  prefs = h.stored("state/prefs.json");
+  assert.deepEqual(prefs.hidden, ["gh:acme:1"]);
+  assert.equal(prefs.hidden_info["gh:acme:2"], undefined);
+  await h.say("/hide 806ad level");  // not in the index: Python decides, with the reason
+  assert.equal(h.stored("inbox/000000000110.json").text, "/hide 806ad level");
+  assert.equal(h.dispatched.length, 1);
+});
+
+test("/relevant marks a good one without hiding it, and /relevant code off takes it back", async () => {
+  const h = harness({ index: makeIndex([job("gh:acme:1"), job("gh:acme:2", { t: "Surveyor" }), job("gh:acme:3", { t: "Cartographer" }), job("gh:acme:4", { t: "Geodesist" })]) });
+  await h.say("/relevant 419b7");
+  assert.equal(h.sent.at(-1).text, "👍 Marked as a good one: <b>GIS Analyst</b>. Similar jobs get a small lift, less than for an application. /relevant 419b7 off takes it back.");
+  let prefs = h.stored("state/prefs.json");
+  const { at, ...rest } = prefs.relevant["gh:acme:1"];
+  assert.deepEqual(rest, { title: "GIS Analyst", company: "Acme", country: "Canada", skills: ["ArcGIS Pro", "Python"], domains: ["GIS"] });
+  assert.ok(at);
+  assert.deepEqual(prefs.hidden, []);
+  assert.deepEqual(prefs.applied, {});
+  await h.say("/jobs");
+  assert.match(h.sent.at(-1).text, /GIS Analyst/);  // still listed
+  await h.say("/relevant 419b7");
+  assert.equal(h.writes.length, 1);  // saying it twice writes nothing
+  await h.say("/applied 2fd2a");
+  await h.say("/relevant 2fd2a");
+  assert.equal(h.sent.at(-1).text, "You applied to this one: <b>Surveyor</b>. That already tells me more than a mark would.");
+  await h.say("/hide 33338");
+  await h.say("/relevant 33338");
+  assert.equal(h.sent.at(-1).text, "That job is hidden as not relevant. /unhide 33338 brings it back; /hide 33338 location or /hide 33338 level says the job itself was right.");
+  await h.say("/hide a518c level");
+  await h.say("/relevant a518c");  // hidden for its level: the field was right, so it can be a good one
+  assert.deepEqual(Object.keys(h.stored("state/prefs.json").relevant).sort(), ["gh:acme:1", "gh:acme:4"]);
+  await h.say("/relevant 419b7 off");
+  assert.equal(h.sent.at(-1).text, "↩️ No longer marked as a good one: <b>GIS Analyst</b>");
+  assert.deepEqual(Object.keys(h.stored("state/prefs.json").relevant), ["gh:acme:4"]);
+  const writes = h.writes.length;
+  await h.say("/relevant 419b7 off");
+  assert.equal(h.sent.at(-1).text, "That job isn't marked as a good one.");
+  assert.equal(h.writes.length, writes);
+  assert.equal(h.dispatched.length, 0);
+  await h.say("/relevant");  // the list, and a code that left the index: Python has the full state
+  await h.say("/relevant 806ad off");
+  assert.equal(h.dispatched.length, 2);
+});
+
+test("a hidden entry offers three one-tap reasons; a tap records it for every posting, once, and Unhide still works", async () => {
+  const h = harness({ index: buttonsIndex() });
+  await h.tap("h|2fd2a33338a518c", { keyboard: GRID });
+  let keyboard = h.of("editMessageReplyMarkup").at(-1).reply_markup.inline_keyboard;
+  assert.equal(keyboard.length, 3);  // the numbers, the action row (with Unhide), the reasons
+  assert.deepEqual(actionRowOf(keyboard).map((b) => b.callback_data), ["u|2fd2a33338a518c", "w|2fd2a", "x|"]);
+  assert.deepEqual(reasonRowOf(keyboard), [{ text: "📍 Location", callback_data: "l|2fd2a33338a518c" },
+    { text: "🎓 Level", callback_data: "v|2fd2a33338a518c" }, { text: "🧭 Wrong field", callback_data: "f|2fd2a33338a518c" }]);
+  assert.ok(keyboard.flat().every((b) => Buffer.byteLength(b.callback_data, "utf8") <= 64));
+  for (const id of ["gh:acme:2", "gh:acme:3", "gh:acme:4"]) assert.equal("reason" in h.stored("state/prefs.json").hidden_info[id], false);
+  await h.tap("l|2fd2a33338a518c", { keyboard });
+  let prefs = h.stored("state/prefs.json");
+  assert.deepEqual(["gh:acme:2", "gh:acme:3", "gh:acme:4"].map((id) => prefs.hidden_info[id].reason), ["location", "location", "location"]);
+  assert.equal(prefs.hidden_info["gh:acme:4"].title, "Surveyor");  // the snapshot is kept
+  assert.deepEqual(prefs.hidden, ["gh:acme:2", "gh:acme:3", "gh:acme:4"]);
+  assert.equal(h.writes.length, 2);
+  assert.equal(h.of("answerCallbackQuery").at(-1).text, NOTES.location);
+  keyboard = h.of("editMessageReplyMarkup").at(-1).reply_markup.inline_keyboard;
+  assert.equal(keyboard[0][1].text, "2🙈📍");
+  assert.deepEqual(reasonRowOf(keyboard).map((b) => b.text), ["✓ 📍 Location", "🎓 Level", "🧭 Wrong field"]);
+  await h.tap("l|2fd2a33338a518c", { keyboard });  // idempotent: the same answer, nothing written
+  assert.equal(h.of("answerCallbackQuery").at(-1).text, NOTES.location);
+  assert.equal(h.writes.length, 2);
+  await h.tap("v|2fd2a33338a518c", { keyboard });  // another reason replaces it
+  assert.equal(h.stored("state/prefs.json").hidden_info["gh:acme:3"].reason, "level");
+  assert.equal(h.writes.length, 3);
+  keyboard = h.of("editMessageReplyMarkup").at(-1).reply_markup.inline_keyboard;
+  assert.equal(keyboard[0][1].text, "2🙈🎓");
+  assert.deepEqual(reasonRowOf(keyboard).map((b) => b.text), ["📍 Location", "✓ 🎓 Level", "🧭 Wrong field"]);
+  // the row closes and opens again from the label alone, without reading the bucket
+  const reads = h.reads.length;
+  await h.tap("x|", { keyboard });
+  const closed = h.of("editMessageReplyMarkup").at(-1).reply_markup.inline_keyboard;
+  assert.deepEqual(closed, [[GRID[0][0], { text: "2🙈🎓", callback_data: "m|2fd2a33338a518c" }]]);
+  await h.tap("m|2fd2a33338a518c", { keyboard: closed });
+  keyboard = h.of("editMessageReplyMarkup").at(-1).reply_markup.inline_keyboard;
+  assert.deepEqual(reasonRowOf(keyboard).map((b) => b.text), ["📍 Location", "✓ 🎓 Level", "🧭 Wrong field"]);
+  assert.equal(h.reads.length, reads);
+  // the undo still works, and takes the reasons with it
+  await h.tap("u|2fd2a33338a518c", { keyboard });
+  prefs = h.stored("state/prefs.json");
+  assert.deepEqual(prefs.hidden, []);
+  assert.deepEqual(prefs.hidden_info, {});
+  keyboard = h.of("editMessageReplyMarkup").at(-1).reply_markup.inline_keyboard;
+  assert.equal(keyboard[0][1].text, "2");
+  assert.equal(keyboard.length, 2);
+  assert.equal(reasonRowOf(keyboard), undefined);
+  // a reason tapped on a row that went stale (the job is no longer hidden) explains nothing and writes nothing
+  const writes = h.writes.length;
+  await h.tap("f|2fd2a33338a518c", { keyboard: closed });
+  assert.equal(h.of("answerCallbackQuery").at(-1).text, "That job isn't hidden.");
+  assert.equal(h.writes.length, writes);
+  assert.equal(h.of("editMessageReplyMarkup").at(-1).reply_markup.inline_keyboard[0][1].text, "2");
+  assert.equal(h.dispatched.length, 0);
+});
+
+test("a reason tap is refused from strangers, survives a lost race, and goes to Python for a job that left the index", async () => {
+  const stranger = harness({ index: buttonsIndex(), prefs: { hidden: ["gh:acme:1"], hidden_info: { "gh:acme:1": { title: "GIS Analyst", at: iso(3) } } } });
+  await stranger.tap("l|419b7", { keyboard: GRID, from: 7 });
+  assert.deepEqual(stranger.writes, []);
+  const old = harness({ index: makeIndex([]) });
+  await old.tap("v|806ad", { keyboard: [[{ text: "1🙈", callback_data: "m|806ad" }]] });
+  assert.equal(old.stored("inbox/000000000100.json").text, "/hide 806ad level");
+  assert.match(old.of("answerCallbackQuery")[0].text, /^Passed on to the full history/);
+  for (const data of ["l|", "L|419b7", "lv|419b7", "l|419b7419b7419b7419b7"]) await old.tap(data, { keyboard: GRID });
+  assert.deepEqual(old.of("answerCallbackQuery").slice(1).map((a) => a.text), Array(4).fill("Unknown button"));
+  const h = harness({ index: buttonsIndex(), prefs: { hidden: ["gh:acme:1"], hidden_info: { "gh:acme:1": { title: "GIS Analyst", at: iso(3) } }, applied: {} } });
+  let version = 1;
+  let refused = 0;
+  h.env.INBOX.get = async (key) => (h.objects.has(key) ? { etag: `v${version}`, json: async () => JSON.parse(h.objects.get(key)) } : null);
+  h.env.INBOX.put = async (key, value, options) => {
+    if (key === "state/prefs.json" && refused === 0) {  // Python recorded a good one in between
+      refused += 1; version += 1;
+      h.objects.set(key, JSON.stringify({ ...JSON.parse(h.objects.get(key)), relevant: { "gh:acme:2": { title: "Surveyor", at: iso(0) } } }));
+      assert.deepEqual(options.onlyIf, { etagMatches: "v1" });
+      return null;
+    }
+    h.objects.set(key, value); return {};
+  };
+  await h.tap("f|419b7", { keyboard: [[{ text: "1🙈", callback_data: "m|419b7" }]] });
+  const prefs = h.stored("state/prefs.json");
+  assert.equal(prefs.hidden_info["gh:acme:1"].reason, "field");
+  assert.deepEqual(Object.keys(prefs.relevant), ["gh:acme:2"]);
+  assert.equal(refused, 1);
+  assert.equal(h.of("answerCallbackQuery").length, 1);
+});
+
+test("prefs written with and without reasons, by older and newer Python, are read and kept as they are", async () => {
+  // from before reasons: no `relevant`, snapshots without a reason, a hidden id without any snapshot
+  const before = { hidden: ["gh:acme:1", "gh:acme:2"], hidden_info: { "gh:acme:1": { title: "GIS Analyst", company: "Acme", at: iso(30) } },
+    applied: {}, muted: [], watch: [{ name: "Fugro" }] };
+  const h = harness({ index: buttonsIndex(), prefs: before });
+  await h.say("/pause");
+  let prefs = h.stored("state/prefs.json");
+  assert.deepEqual(prefs.hidden_info, before.hidden_info);  // an unrelated write adds no reason
+  assert.deepEqual(prefs.relevant, {});
+  assert.deepEqual(prefs.watch, [{ name: "Fugro" }]);
+  await h.tap("l|419b7", { keyboard: [[{ text: "1🙈", callback_data: "m|419b7" }]] });
+  await h.tap("v|2fd2a", { keyboard: [[{ text: "2🙈", callback_data: "m|2fd2a" }]] });
+  prefs = h.stored("state/prefs.json");
+  assert.deepEqual(prefs.hidden_info["gh:acme:1"], { title: "GIS Analyst", company: "Acme", at: before.hidden_info["gh:acme:1"].at, reason: "location" });
+  assert.equal(prefs.hidden_info["gh:acme:2"].reason, "level");  // no snapshot was stored: one is taken now, with the reason
+  assert.equal(prefs.hidden_info["gh:acme:2"].title, "Surveyor");
+  // from a newer Python: reasons, good ones, a reason this Worker does not know and a key it does not know
+  const after = { hidden: ["gh:acme:1", "gh:acme:2"], applied: {},
+    hidden_info: { "gh:acme:1": { title: "GIS Analyst", at: iso(30), reason: "level", note: "kept" }, "gh:acme:2": { title: "Surveyor", at: iso(20), reason: "salary" } },
+    relevant: { "gh:acme:3": { title: "Surveyor", at: iso(10) }, "lever:old:9": { title: "Cartographer", at: iso(900) } }, feedback_version: 2 };
+  const n = harness({ index: buttonsIndex(), prefs: after });
+  await n.say("/mute leidos");
+  prefs = n.stored("state/prefs.json");
+  assert.deepEqual(prefs.hidden_info, after.hidden_info);
+  assert.deepEqual(prefs.relevant, after.relevant);
+  assert.equal(prefs.feedback_version, 2);
+  await n.say("/relevant 2fd2a");  // hidden for a reason this Worker does not know: treated as a plain hide, like Python does
+  assert.match(n.sent.at(-1).text, /^That job is hidden as not relevant/);
+  await n.say("/relevant 419b7");  // hidden for its level
+  assert.deepEqual(Object.keys(n.stored("state/prefs.json").relevant).sort(), ["gh:acme:1", "gh:acme:3", "lever:old:9"]);
+  await n.tap("m|2fd2a", { keyboard: [[{ text: "2🙈", callback_data: "m|2fd2a" }]] });
+  await n.tap("f|2fd2a", { keyboard: n.of("editMessageReplyMarkup").at(-1).reply_markup.inline_keyboard });
+  assert.deepEqual(n.stored("state/prefs.json").hidden_info["gh:acme:2"], { title: "Surveyor", at: after.hidden_info["gh:acme:2"].at, reason: "field" });
+  assert.equal(n.stored("state/prefs.json").hidden_info["gh:acme:1"].note, "kept");
+  // a `relevant` that is not an object (a damaged file) is replaced, never crashed on
+  const odd = harness({ index: buttonsIndex(), prefs: { relevant: "x" } });
+  await odd.say("/relevant 419b7");
+  assert.deepEqual(Object.keys(odd.stored("state/prefs.json").relevant), ["gh:acme:1"]);
+});
+
+test("lists show a learned adjustment beside the other badges", async () => {
+  const h = harness({ index: makeIndex([job("gh:acme:1", { learned: { adj: 3, because: ["+3 lidar"] } }),
+    job("gh:acme:2", { t: "Surveyor", c: "Leidos", learned: { adj: -4, because: ["−4 leidos"] } }), job("gh:acme:3", { t: "Cartographer", c: "MapCo" })]) });
+  await h.say("/jobs");
+  const text = h.sent[0].text;
+  assert.match(text, /GIS Analyst<\/b> — Acme[^\n]*\n[^\n]*· 🧠 \+3/);
+  assert.match(text, /Surveyor<\/b> — Leidos[^\n]*\n[^\n]*· 🧠 −4/);
+  assert.equal((text.match(/🧠/g) || []).length, 2);  // a job without an adjustment shows nothing
+});

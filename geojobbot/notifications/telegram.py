@@ -92,7 +92,10 @@ def _digest_entry(rec: dict, index: int, same: list[dict] | None = None) -> str:
     again = repost_badge(rec)
     if again:
         facts.append(again)
-    skills = [s.split(" (")[0] for s in rec.get("matched_skills") or []]
+    learned = int((rec.get("learned") or {}).get("adj") or 0)
+    if learned:  # already in the score above; shown so a score moved by your own choices is never a surprise (/why says by what)
+        facts.append(f"🧠 {'+' if learned > 0 else '−'}{abs(learned)}")
+    skills =[s.split(" (")[0] for s in rec.get("matched_skills") or []]
     tail = []
     fit = rec.get("skill_fit") or []
     if len(fit) == 2 and fit[1]:  # how much of what the posting asks for is on your list: the score's skills part

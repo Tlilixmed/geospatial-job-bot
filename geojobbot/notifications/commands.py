@@ -21,14 +21,14 @@ from ..core.descriptions import DescriptionStore
 from ..core.jobs import APPLICATION_STATUSES, alert_block_reason, is_listed, is_muted, last_change, lifecycle
 from ..core.prefs import load_prefs, save_prefs
 from ..insights import prospects, radar, signals, timing, visa, yields
-from ..insights.learning import MIN_LABELS, build_model, describe_model, snapshot
+from ..insights.learning import HIDE_REASONS, KINDS, MIN_LABELS, build_model, describe_model, hide_kinds, reason_counts, snapshot
 from ..matching.matcher import extract_terms
 from ..matching.profile import TECH_SKILLS
 from ..models import TIER_HIGH, TIER_POSSIBLE
 from ..storage.base import ConcurrentModificationError
 from ..utils.dates import parse_datetime, to_iso, utcnow
 from ..utils.text import fold, job_code
-from .intents import interpret
+from .intents import hide_reason_in, interpret
 from .telegram import MAX_MESSAGE, _esc, format_digest
 from .weekly import format_weekly
 
@@ -54,6 +54,8 @@ HELP = """🗺️ <b>Geospatial job bot — commands</b>
 /applied — your applications and their status
 /outcome code interview|offer|rejected|withdrawn|ghosted — record what happened
 /hide code · /unhide code — dismiss or restore a job
+/hide code location|level|field — dismiss and say why: wrong place, too senior or junior, wrong specialisation
+/relevant code — a good one, even if you don't apply · /relevant code off
 /watch company (or a careers-page URL) · /unwatch name · /watch — employers to follow closely
 
 <b>Tune</b>
@@ -83,6 +85,14 @@ The <code>code</code> is the 5-character tag shown next to each job.
 “why a3f9c” · “write a cover letter for a3f9c” · “i applied to a3f9c” · “not interested in a3f9c” · “stop showing leidos”
 “set threshold to 75” · “no internships” · “pause alerts” · “resume” · “run now” · “what can you do”
 I reply with how I understood you, e.g. ↪ /jobs 5."""
+
+HIDE_USAGE = ("Usage: /hide code — or /hide code location|level|field to say why "
+              "(wrong place · too senior or junior · wrong specialisation).")
+# What each reason teaches, said in the reply so the effect of a hide is never a guess. The Worker sends the same words.
+HIDE_REASON_NOTES = {"location": "📍 Reason: location. Only its country counts against similar jobs.",
+                     "level": "🎓 Reason: level. The field is right, so nothing counts against similar jobs.",
+                     "field": "🧭 Reason: wrong field. Its title, skills and domains count against similar jobs."}
+HIDE_REASON_LABELS = {"location": "📍 location", "level": "🎓 level", "field": "🧭 wrong field", None: "no reason given"}
 
 
 class CommandProcessor:
@@ -286,8 +296,9 @@ class CommandProcessor:
         command, arg = command[1:].split("@")[0].lower(), arg.strip()
         if "/" + command not in self._handlers() or command in ("start", "top"):
             return None
-        if command in self.NEEDS_CODE or (command == "applied" and arg):
-            if self._by_code(arg) is None:
+        if command in self.NEEDS_CODE or (command in ("applied", "relevant") and arg):
+            # "/hide code level", "/relevant code off": the code is the first word, the handler reads the rest
+            if self._by_code(arg.partition(" ")[0] if command in ("hide", "relevant") else arg) is None:
                 return None
         return command, arg
 
@@ -329,7 +340,7 @@ class CommandProcessor:
             "/signals": self.cmd_signals, "/sources": self.cmd_sources, "/yield": self.cmd_sources,
             "/visa": self.cmd_visa, "/watch": self.cmd_watch, "/unwatch": self.cmd_unwatch,
             "/prospects": self.cmd_prospects, "/prep": self.cmd_prep, "/approach": self.cmd_approach,
-            "/ask": self.cmd_ask,
+            "/ask": self.cmd_ask, "/relevant": self.cmd_relevant,
         }
 
     # ------------------------------------------------------------------ find
@@ -644,14 +655,63 @@ class CommandProcessor:
         return replies
 
     def cmd_hide(self, arg: str) -> list[str]:
-        rec = self._by_code(arg)
-        if rec is None:
-            return ["Usage: /hide code"]
-        if rec["canonical_id"] not in self.prefs["hidden"]:
-            self.prefs["hidden"].append(rec["canonical_id"])
-            self.prefs["hidden_info"][rec["canonical_id"]] = {**snapshot(rec), "at": to_iso(self.now)}
+        """/hide code [location|level|field] — the reason decides what the hide teaches (learning.HIDE_REASONS); without one
+        it counts against everything about the job, as it always did. A reason can be given, or changed, on a job already hidden."""
+        code, _, why = arg.strip().partition(" ")
+        rec, reason = self._by_code(code), hide_reason_in(why)
+        if rec is None or (why.strip() and reason is None):  # a reason I cannot read must not become a plain hide
+            return [HIDE_USAGE]
+        cid = rec["canonical_id"]
+        if cid not in self.prefs["hidden"]:
+            self.prefs["hidden"].append(cid)
+            self.prefs["hidden_info"][cid] = {**snapshot(rec), "at": to_iso(self.now)}
             self._touch()
-        return [f"🙈 Hidden: {_esc(rec.get('title'))}. /unhide {job_code(rec['canonical_id'])} restores it."]
+        if reason and (self.prefs["hidden_info"].get(cid) or {}).get("reason") != reason:
+            # beside the snapshot: older versions on either side ignore the key, and an unhide removes it with the snapshot
+            self.prefs["hidden_info"][cid] = {**(self.prefs["hidden_info"].get(cid) or {**snapshot(rec), "at": to_iso(self.now)}),
+                                              "reason": reason}
+            self._touch()
+        return [f"🙈 Hidden: {_esc(rec.get('title'))}. /unhide {job_code(cid)} restores it."
+                + (f"\n{HIDE_REASON_NOTES[reason]}" if reason else "")]
+
+    def _relevant_by_code(self, code: str) -> str | None:
+        code = code.strip().lower()
+        return next((cid for cid in self.prefs.get("relevant") or {} if job_code(cid) == code or cid.lower() == code), None)
+
+    def cmd_relevant(self, arg: str) -> list[str]:
+        """/relevant code — "a good one" without applying: a positive label for learning, weaker than an application. The
+        job stays listed and nothing else changes. /relevant code off takes it back; /relevant lists the marks."""
+        marks = self.prefs.setdefault("relevant", {})
+        words = [w.strip("<>[]#.,") for w in arg.split()]
+        if not words:
+            if not marks:
+                return ["No job marked as a good one yet. /relevant code marks one: similar jobs then get a small lift."]
+            rows = sorted(marks.items(), key=lambda kv: kv[1].get("at") or "", reverse=True)[:40]
+            return ["\n".join(["<b>Jobs you marked as good ones</b>", ""]
+                              + [f"👍 {_esc(m.get('title'))}" + (f" — {_esc(m['company'])}" if m.get("company") else "")
+                                 + f" · {(m.get('at') or '')[:10]} · <code>{job_code(cid)}</code>" for cid, m in rows]
+                              + ["", "/relevant code off takes one back"])]
+        rec = self._by_code(words[0])
+        cid = rec["canonical_id"] if rec is not None else self._relevant_by_code(words[0])  # a mark outlives its job
+        if any(w.lower() in ("off", "undo", "remove") for w in words[1:]):
+            if cid not in marks:
+                return ["That job isn't marked as a good one."]
+            info = marks.pop(cid)
+            self._touch()
+            return [f"↩️ No longer marked as a good one: <b>{_esc(info.get('title'))}</b>"]
+        if rec is None:
+            return ["I can't find that code. /jobs lists current codes."]
+        code = job_code(cid)
+        if cid in self.prefs["applied"]:
+            return [f"You applied to this one: <b>{_esc(rec.get('title'))}</b>. That already tells me more than a mark would."]
+        if cid in self.prefs["hidden"] and hide_kinds(self.prefs["hidden_info"].get(cid)) == KINDS:
+            return [f"That job is hidden as not relevant. /unhide {code} brings it back; "
+                    f"/hide {code} location or /hide {code} level says the job itself was right."]
+        if cid not in marks:
+            marks[cid] = {**snapshot(rec), "at": to_iso(self.now)}
+            self._touch()
+        return [f"👍 Marked as a good one: <b>{_esc(rec.get('title'))}</b>. Similar jobs get a small lift, less than for an "
+                f"application. /relevant {code} off takes it back."]
 
     def cmd_unhide(self, arg: str) -> list[str]:
         rec = self._by_code(arg)
@@ -710,7 +770,7 @@ class CommandProcessor:
         return ["Internships will be " + ("excluded." if arg.lower() == "off" else "included.") + " Applies from the next run."]
 
     def cmd_learning(self, arg: str) -> list[str]:
-        """/learning — what I learned from your applications and hidden jobs · on | off | reset"""
+        """/learning — what I learned from your applications, good ones and hidden jobs · on | off | reset"""
         action = arg.strip().lower()
         if action in ("off", "on"):
             self.prefs["learning"] = action == "on"
@@ -724,14 +784,22 @@ class CommandProcessor:
         if self.prefs.get("learning") is False:
             return ["Learning is off. /learning on switches it back on."]
         model = build_model(self.prefs, self.state.get("jobs", {}))
-        labels = len(self.prefs["applied"]) + len(self.prefs["hidden"])
+        marks, reasons = len(self.prefs.get("relevant") or {}), reason_counts(self.prefs)
+        labels = len(self.prefs["applied"]) + marks + len(self.prefs["hidden"])
+        # by reason, because the reason decides what a hide teaches: a location hide only its country, a level hide nothing
+        hidden_for = "Hidden for: " + " · ".join(f"{HIDE_REASON_LABELS[r]} {reasons[r]}" for r in (*HIDE_REASONS, None)
+                                                 if reasons[r])
         if not model:
             return [f"🧠 Nothing learned yet: I need at least {MIN_LABELS} actions with something in common "
-                    f"(you have {labels}). Every /applied and /hide teaches me."]
+                    f"(you have {labels}). Every /applied, /relevant and /hide teaches me."
+                    + (f"\n<i>{hidden_for}</i>" if any(reasons[r] for r in HIDE_REASONS) else "")]
         liked, disliked = describe_model(model)
+        good = f", {marks} good one{'s' if marks != 1 else ''}" if marks else ""
         lines = ["🧠 <b>What I learned from you</b>",
-                 f"<i>from {len(self.prefs['applied'])} applications and {len(self.prefs['hidden'])} hidden jobs · "
+                 f"<i>from {len(self.prefs['applied'])} applications{good} and {len(self.prefs['hidden'])} hidden jobs · "
                  f"a job moves by at most +6 / −8 points</i>"]
+        if self.prefs["hidden"]:
+            lines.append(f"<i>{hidden_for}</i>")
         if liked:
             lines += ["", "<b>You go for</b>"] + [f"• {_esc(x)}" for x in liked]
         if disliked:

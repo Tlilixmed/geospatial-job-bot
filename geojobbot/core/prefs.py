@@ -21,7 +21,9 @@ def default_prefs() -> dict:
         "preferred_locations": None,
         "exclude_internships": None,
         "notify_possible": None,
-        "hidden_info": {},           # canonical id -> snapshot of a hidden job (what learning needs once the job is pruned)
+        "hidden_info": {},           # canonical id -> snapshot of a hidden job (what learning needs once the job is pruned),
+                                     # with "reason": "location" | "level" | "field" when the hide said why (absent: no reason)
+        "relevant": {},              # canonical id -> snapshot + "at" of a job marked as a good one (/relevant), not applied to
         "learning": None,            # False switches learning off
         "learning_since": None,      # actions before this moment are ignored (/learning reset)
         "my_skills": None,           # None = MY_SKILLS / the built-in list from the CV
@@ -40,7 +42,8 @@ def load_prefs(manager) -> Prefs:
     stored, prefs.etag = manager.read_json_tagged(PREFS_SUFFIX)
     if isinstance(stored, dict):  # keys this version does not know (the Worker or a newer version wrote them) are kept
         prefs.update({k: v for k, v in stored.items() if v is not None or k not in prefs})
-    for key, kind in (("muted", list), ("hidden", list), ("watch", list), ("applied", dict), ("hidden_info", dict)):
+    for key, kind in (("muted", list), ("hidden", list), ("watch", list), ("applied", dict), ("hidden_info", dict),
+                      ("relevant", dict)):
         if not isinstance(prefs.get(key), kind):
             prefs[key] = kind()
     return prefs
