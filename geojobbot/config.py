@@ -92,6 +92,10 @@ class Settings:
     max_alerts_per_run: int = 20  # the rest follow next run, best first: a digest should be readable
     max_notify_attempts: int = 5
     alert_on_changes: bool = False
+    liveness_check: bool = True  # ask a posting's own page whether the job is still up, just before alerting on it
+    liveness_budget_s: int = 60  # for the whole check: alerts it has not reached by then go out unchecked
+    liveness_timeout_s: float = 8.0  # per posting, one request and no retry
+    liveness_check_dry_run: bool = False  # a dry run alerts nobody, so it asks nobody; only tests switch this on
     preferred_locations: list[str] = field(default_factory=list)
     accepted_remote_scopes: list[str] = field(default_factory=list)
     strict_location: bool = False
@@ -100,6 +104,7 @@ class Settings:
     # runtime preferences set from Telegram (state/prefs.json), never from the environment
     muted_terms: list[str] = field(default_factory=list)
     hidden_ids: list[str] = field(default_factory=list)
+    acted_on: list[dict] = field(default_factory=list)  # what the user applied to or hid: [{"title", "company", "at", …}]
     alerts_paused: bool = False
     watch_list: list[dict] = field(default_factory=list)  # /watch: [{"name", "url", "at"}] from the stored preferences
     exclude_work_auth_required: bool = True  # drop postings needing existing authorisation / no sponsorship
@@ -266,6 +271,9 @@ def load_settings() -> Settings:
     s.max_alerts_per_run = env_int("MAX_ALERTS_PER_RUN", s.max_alerts_per_run)
     s.max_notify_attempts = env_int("MAX_NOTIFY_ATTEMPTS", s.max_notify_attempts)
     s.alert_on_changes = env_bool("ALERT_ON_CHANGES", s.alert_on_changes)
+    s.liveness_check = env_bool("LIVENESS_CHECK", s.liveness_check)
+    s.liveness_budget_s = max(0, env_int("LIVENESS_BUDGET_SECONDS", s.liveness_budget_s))
+    s.liveness_timeout_s = max(1.0, env_float("LIVENESS_TIMEOUT_SECONDS", s.liveness_timeout_s))
     s.preferred_locations = env_list("PREFERRED_LOCATIONS", s.preferred_locations)
     s.accepted_remote_scopes = env_list("ACCEPTED_REMOTE_SCOPES", s.accepted_remote_scopes)
     s.strict_location = env_bool("STRICT_LOCATION_FILTER", s.strict_location)

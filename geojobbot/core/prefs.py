@@ -72,6 +72,9 @@ def apply_prefs(settings, prefs: dict) -> None:
         settings.notify_possible = bool(prefs["notify_possible"])
     settings.muted_terms = list(prefs.get("muted") or [])
     settings.hidden_ids = list(prefs.get("hidden") or []) + list((prefs.get("applied") or {}).keys())
+    # the same jobs by employer and title, so that a repost under a new id does not ring again (core/jobs.acted_on_postings)
+    still_hidden = [info for cid, info in (prefs.get("hidden_info") or {}).items() if cid in (prefs.get("hidden") or [])]
+    settings.acted_on = [info for info in [*(prefs.get("applied") or {}).values(), *still_hidden] if isinstance(info, dict)]
     settings.alerts_paused = bool(prefs.get("paused"))
     settings.watch_list = [w for w in prefs.get("watch") or [] if isinstance(w, dict) and w.get("name")]
     if prefs.get("my_skills"):  # /skills: the scorer counts these (matcher.skill_points)
