@@ -17,6 +17,7 @@ geojobbot/documents (masters, tailoring proofs, PDF checks, one address everywhe
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import tempfile
@@ -30,6 +31,7 @@ from ..utils.dates import parse_datetime, to_iso
 from ..utils.text import job_code, normalize_company
 from . import engine as E
 from . import sender as SND
+from .letter import clean_position
 
 log = logging.getLogger(__name__)
 
@@ -293,7 +295,9 @@ def _announce(rec: dict, entry: dict, settings) -> tuple[str, dict | None]:
     code = entry["code"]
     when = parse_datetime(entry["send_after"])
     source = entry.get("address_source") or "the posting"
-    text = (f"📨 <b>Application ready to send</b> · {_esc(rec.get('title'))} — {_esc(rec.get('company') or '?')}\n"
+    named = clean_position(rec.get("title") or "")
+    named = f"Named in the letter and e-mail: {_esc(named)}\n" if named != (rec.get("title") or "").strip() else ""
+    text = (f"📨 <b>Application ready to send</b> · {_esc(rec.get('title'))} — {_esc(rec.get('company') or '?')}\n{named}"
             f"To {_esc(entry['to'])} ({_esc(source)}) · {entry['language'].upper()} CV and letter · score {int(rec.get('score') or 0)}\n"
             f"Goes out after {when:%d %b %H:%M} UTC unless you stop it: ✋ below, or /stopsend {code}. /why {code}")
     buttons = {"inline_keyboard": [[{"text": "✋ Stop sending", "callback_data": f"s|{code}"}]]} if settings.telegram_buttons else None
@@ -378,7 +382,7 @@ def _run(manager, state, prefs, settings, notifier, now, descriptions, renderer,
 
         try:
             if send:
-                _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, counts, tell, descriptions)
+                _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, counts, tell, descriptions, renderer)
                 if not settings.alerts_paused:  # the owner's own requests (/sendto): no veto window
                     for cid, req in (prefs.get("autosend_requests") or {}).items():
                         if (book.get(cid) or {}).get("request_at") == req.get("at"):
@@ -405,7 +409,30 @@ def _still_right(entry: dict, text: str) -> str | None:
     return None
 
 
-def _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, counts, tell, descriptions=None) -> None:
+def _prepare_again(manager, root, cid, rec, entry, descriptions, now, renderer) -> tuple[Path | None, str | None]:
+    """An announced application whose documents were prepared under an older rule, prepared again by today's and uploaded
+    in place of the old ones: the folder to send, or why it cannot go."""
+    job = E.Job(title=rec.get("title") or entry.get("title") or "", company=rec.get("company") or entry.get("company") or "",
+                location=rec.get("location_raw") or "", url=rec.get("url") or "",
+                description=(descriptions.get(cid) if descriptions is not None else None), code=entry["code"])
+    try:
+        report = E.prepare(root, job, now, renderer)
+    except (E.MasterError, OSError) as exc:
+        return None, f"its documents, prepared under an older rule, could not be prepared again ({type(exc).__name__})"
+    if report["status"] != "ready":
+        reasons = [f"{d['document']}: {d['reason']}" for d in report["documents"] if d["decision"] == E.REVIEW]
+        reasons += [f"the posting asks for {r['item']}" for r in report["posting_asks_for"]]
+        return None, ("prepared again under today's rules, it needs you: " + "; ".join(reasons))[:400]
+    language = next((d.get("language") for d in report["documents"] if d.get("language")), None)
+    if entry.get("language") and language != entry["language"]:
+        return None, f"prepared again, it came out in {language}, not in {entry['language']} as announced"
+    folder = Path(report["folder"])
+    _upload_folder(manager, folder, entry["code"])
+    return folder, None
+
+
+def _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, counts, tell, descriptions=None,
+              renderer=None) -> None:
     for cid, entry in book.items():
         if entry.get("status") != PENDING or (parse_datetime(entry.get("send_after")) or now) > now:
             continue
@@ -427,6 +454,14 @@ def _send_due(manager, root, state, prefs, settings, book, changed, now, smtp, c
             tell(f"✋ Not sent: {rec.get('title') or entry.get('title')} — {entry.get('company') or '?'} ({why_not}).{hint}")
             continue
         folder = _download_folder(manager, root, entry["code"])
+        report_file = folder / "changes_report.json"
+        if report_file.is_file() and SND.stale_position(json.loads(report_file.read_text(encoding="utf-8"))):
+            folder, why_not = _prepare_again(manager, root, cid, rec, entry, descriptions, now, renderer)
+            if why_not:
+                entry.update(status=FAILED, reason=why_not, at=to_iso(now))
+                counts["autosend_failed"] += 1
+                tell(f"✋ Not sent: {entry.get('title')} — {entry.get('company') or '?'} ({why_not}).")
+                continue
         try:
             sent = SND.send(root, folder, entry["to"], now, **({"smtp": smtp} if smtp else {}))
         except (SND.SendError, E.MasterError, OSError) as exc:

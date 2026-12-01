@@ -310,6 +310,51 @@ def test_the_position_is_named_without_the_postings_markers(title, position):
     assert L.clean_position(title) == position
 
 
+# the owner's rule (2026-12-01): the masculine only, never the feminine beside it
+@pytest.mark.parametrize("title, position", [
+    ("Coordonnateur(-rice) - Géomatique marine", "Coordonnateur - Géomatique marine"),
+    ("Expert(e) SIG / Data (H/F)", "Expert SIG / Data"), ("DESSINATEUR·RICE SIG", "DESSINATEUR SIG"),
+    ("Technicien(ne) SIG", "Technicien SIG"), ("Chargé(e) d'études SIG", "Chargé d'études SIG"), ("Expert (e) SIG", "Expert SIG"),
+    ("Développeur(euse) SIG", "Développeur SIG"), ("Conseiller(ère) cartographie", "Conseiller cartographie"),
+    ("Expert(e)s SIG", "Experts SIG"), ("Chargé.e.s de mission", "Chargés de mission"),
+    ("Ingénieur.e géomaticien.ne", "Ingénieur géomaticien"), ("Dessinateur/trice projeteur/euse", "Dessinateur projeteur"),
+    ("Technicien-ne topographe", "Technicien topographe"), ("Géomaticien / Géomaticienne", "Géomaticien"),
+    ("Technicienne ou Technicien SIG", "Technicien SIG"), ("Dessinateur / Dessinatrice", "Dessinateur"),
+    ("Technicienne SIG confirmée", "Technicien SIG confirmé"), ("Cheffe de projet SIG", "Chef de projet SIG"),
+    ("Arpenteure-géomètre", "Arpenteur-géomètre"), ("GIS-Spezialist/in", "GIS-Spezialist"), ("Geomatiker:in (m/w/d)", "Geomatiker"),
+    # not a feminine form: unchanged
+    ("GIS Analyst / Analyste SIG", "GIS Analyst / Analyste SIG"), ("GIS Architect / Architecte SIG", "GIS Architect / Architecte SIG"),
+    ("Geomatics Specialist / Spécialiste en géomatique", "Geomatics Specialist / Spécialiste en géomatique"),
+    ("Opérateur de foreuse", "Opérateur de foreuse"), ("Administrateur base de données", "Administrateur base de données"),
+    ("Photogrammétrie aérienne", "Photogrammétrie aérienne"), ("Technicien SIG 35 heures", "Technicien SIG 35 heures"),
+    ("Check-in Agent", "Check-in Agent"), ("Géomètre-Topographe", "Géomètre-Topographe"), ("Data/IT Analyst", "Data/IT Analyst"),
+    ("Analyste SIG (e-commerce)", "Analyste SIG (e-commerce)"), ("Responsable SIG", "Responsable SIG"),
+])
+def test_the_position_is_named_in_the_masculine_only(title, position):
+    assert L.clean_position(title) == position
+
+
+def test_the_letter_and_the_email_name_the_position_in_the_masculine(send_root):
+    folder = Path(prepare(send_root, title="Coordonnateur(-rice) SIG (H/F)", company="Bureau Exemple",
+                          description=FRENCH_POSTING)["folder"])
+    report = json.loads((folder / "changes_report.json").read_text(encoding="utf-8"))
+    letter = doc(report, "Motivation letter")
+    assert {c["field"]: c["to"] for c in letter["changes"] if c.get("field", "").endswith("position")} == {
+        "subject_position": "de Coordonnateur SIG", "body_position": "de Coordonnateur SIG"}
+    info = SND.send(send_root, folder, "rh@bureau.example", NOW, dry_run=True)
+    assert info["subject"] == "Candidature – Coordonnateur SIG / Jane Doe" and "rice" not in info["preview"]
+
+
+def test_a_letter_prepared_under_an_older_rule_is_never_sent(send_root, monkeypatch):
+    with monkeypatch.context() as before:
+        before.setattr(L, "masculine", lambda text: text)  # the rule before 2026-12-01
+        folder = Path(prepare(send_root, title="Coordonnateur(-rice) SIG", company="Bureau Exemple",
+                              description=FRENCH_POSTING)["folder"])
+    with pytest.raises(SND.SendError) as info:
+        SND.send(send_root, folder, "rh@bureau.example", NOW, smtp=FakeSMTP)
+    assert "Coordonnateur(-rice)" in str(info.value) and SND.PREPARE_AGAIN in str(info.value) and FakeSMTP.sent == []
+
+
 def test_french_articles_and_dates():
     assert L.with_article("Ingénieur SIG") == "d'Ingénieur SIG" and L.with_article("Hydrographe") == "d'Hydrographe"
     assert L.with_article("Technicien SIG") == "de Technicien SIG"
@@ -658,6 +703,33 @@ def test_an_application_is_announced_then_sent_after_the_veto_window(cloud):
     assert applied["auto_sent"] is True and applied["status"] == "applied" and applied["sent_to"] == "rh@bureau.example"
     autosend_run(manager, settings, state, texts, NOW + timedelta(hours=9))
     assert len(FakeSMTP.sent) == 1  # never twice
+
+
+def test_an_application_announced_under_an_older_rule_is_prepared_again_before_it_goes(cloud, monkeypatch):
+    manager, settings = cloud
+    state = {"jobs": {"ft:1": high_job("ft:1", title="Coordonnateur(-rice) SIG")}}
+    texts = {"ft:1": FRENCH_POSTING + APPLY_TO}
+    with monkeypatch.context() as before:
+        before.setattr(L, "masculine", lambda text: text)  # announced under the rule before 2026-12-01
+        autosend_run(manager, settings, state, texts, NOW)
+    code = job_code("ft:1")
+    old = json.loads(manager.store.get_bytes(f"applications/generated/{code}/changes_report.json"))
+    assert SND.stale_position(old) == "de Coordonnateur(-rice) SIG"
+    counts, notifier = autosend_run(manager, settings, state, texts, NOW + timedelta(hours=3, minutes=5))
+    assert counts["autosend_sent"] == 1 and FakeSMTP.sent[0]["Subject"] == "Candidature – Coordonnateur SIG / Jane Doe"
+    new = json.loads(manager.store.get_bytes(f"applications/generated/{code}/changes_report.json"))
+    assert SND.stale_position(new) is None  # the bucket holds what went out
+    assert json.loads(manager.store.get_bytes(f"applications/generated/{code}/sent.json"))[0]["subject"].endswith("Coordonnateur SIG / Jane Doe")
+
+
+def test_the_announcement_says_how_the_position_will_be_named(cloud):
+    manager, settings = cloud
+    state = {"jobs": {"ft:1": high_job("ft:1", title="Expert(e) SIG (H/F)")}}
+    _, notifier = autosend_run(manager, settings, state, {"ft:1": FRENCH_POSTING + APPLY_TO}, NOW)
+    assert "Named in the letter and e-mail: Expert SIG" in notifier.messages[0][0]
+    state = {"jobs": {"ft:2": high_job("ft:2", company="Autre Bureau")}}
+    _, notifier = autosend_run(manager, settings, state, {"ft:2": FRENCH_POSTING + APPLY_TO.replace("rh@", "rh2@")}, NOW)
+    assert "Named in" not in notifier.messages[0][0]  # the posting's title is the name already
 
 
 def test_a_stop_a_hide_or_a_pause_keeps_the_application_from_going(cloud):

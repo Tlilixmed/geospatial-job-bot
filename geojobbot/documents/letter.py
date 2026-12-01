@@ -63,11 +63,96 @@ CONTRACT_MARKER_RE = re.compile(r"\s*(?:[-–|,]\s*|\()(?:cdi|cdd|stage|interim|
 
 
 def clean_position(title: str) -> str:
-    """The position as the candidate names it: the posting's title without its gender marker, contract type or reference."""
-    position = GENDER_MARKER_RE.sub("", title or "")
+    """The position as the candidate names it: the posting's title in the masculine, without its gender marker, contract
+    type or reference."""
+    position = GENDER_MARKER_RE.sub("", masculine(title or ""))
     while CONTRACT_MARKER_RE.search(position):
         position = CONTRACT_MARKER_RE.sub("", position)
     return re.sub(r"\s{2,}", " ", position).strip(" -–|,")
+
+
+# The owner names the position in the masculine only, never with the feminine form beside it (asked on 2026-12-01, after
+# "Coordonnateur(-rice) - Géomatique marine" went out). A posting's inclusive writing keeps its masculine word:
+# "Expert(e)", "Coordonnateur(-rice)", "Dessinateur·rice", "Technicien.ne", "Géomaticien/ne", "Geomatiker/in",
+# "Technicien / Technicienne"; and a role a posting names in the feminine only ("Technicienne SIG") is named in the masculine.
+LETTER = r"[^\W\d_]"
+# "Expert(e)", "Expert(e)s", "Coordonnateur(-rice)"; or "Expert·e", "Chargé.e.s", "Technicien-ne", "Geomatiker/in"
+FEMININE_SUFFIX_RE = re.compile(rf"(?<={LETTER})(?:\(\s*[-·•⋅‧.]?\s*({LETTER}{{1,6}})\s*\)"
+                                rf"|([·•⋅‧.\-/*:_])({LETTER}{{1,6}})((?:[·•⋅‧.]s)?)(?!{LETTER}))", re.I)
+SPACED_E_RE = re.compile(rf"(?<={LETTER})\s+\(\s*e\s*\)(?!{LETTER})", re.I)  # "Expert (e) SIG"
+DOUBLE_FORM_RE = re.compile(rf"(?<!{LETTER})({LETTER}+)(\s*/\s*|\s+ou\s+)({LETTER}+)(?!{LETTER})", re.I)
+WORD_RE = re.compile(rf"{LETTER}+")
+ENGLISH_ENDINGS = ("ist", "yst", "ect")  # "Analyst / Analyste", "Specialist / Spécialiste", "Architect / Architecte"
+GERMAN_SEPARATORS = "/*:_("
+# roles and the adjectives of a person a posting may give in the feminine only; a general rule ("-euse" > "-eur",
+# "-ée" > "-é") would also turn "foreuse" (a drill rig) into "foreur" and "données" into "donnés"
+FEMININE_ROLES = {fold(f): m for f, m in (
+    ("technicienne", "technicien"), ("géomaticienne", "géomaticien"), ("informaticienne", "informaticien"),
+    ("ingénieure", "ingénieur"), ("dessinatrice", "dessinateur"), ("projeteuse", "projeteur"), ("chargée", "chargé"),
+    ("experte", "expert"), ("coordinatrice", "coordinateur"), ("coordonnatrice", "coordonnateur"), ("consultante", "consultant"),
+    ("développeuse", "développeur"), ("développeure", "développeur"), ("directrice", "directeur"),
+    ("administratrice", "administrateur"), ("opératrice", "opérateur"), ("assistante", "assistant"), ("animatrice", "animateur"),
+    ("conductrice", "conducteur"), ("contrôleuse", "contrôleur"), ("superviseuse", "superviseur"), ("superviseure", "superviseur"),
+    ("conseillère", "conseiller"), ("chercheuse", "chercheur"), ("chercheure", "chercheur"), ("enquêtrice", "enquêteur"),
+    ("inspectrice", "inspecteur"), ("auditrice", "auditeur"), ("formatrice", "formateur"), ("rédactrice", "rédacteur"),
+    ("programmeuse", "programmeur"), ("intégratrice", "intégrateur"), ("arpenteuse", "arpenteur"), ("arpenteure", "arpenteur"),
+    ("cheffe", "chef"), ("adjointe", "adjoint"), ("employée", "employé"), ("attachée", "attaché"),
+    ("déléguée", "délégué"), ("référente", "référent"), ("alternante", "alternant"), ("doctorante", "doctorant"),
+    ("étudiante", "étudiant"), ("confirmée", "confirmé"), ("expérimentée", "expérimenté"), ("débutante", "débutant"),
+    ("diplômée", "diplômé"))}
+
+
+def _feminine_of(masc: str, ending: str) -> bool:
+    """Whether `ending` makes the feminine of the word `masc`: "Expert"+"e", "Technicien"+"ne", "Dessinateur"+"rice"."""
+    m, e = fold(masc), fold(ending)
+    return ((e == "e" and not masc.lower().endswith("e")) or (e == "ne" and m.endswith("n")) or (e == "le" and m.endswith("l"))
+            or (e == "fe" and m.endswith("f")) or (e in ("se", "euse") and m.endswith("eur"))
+            or (e in ("rice", "trice") and m.endswith("teur")) or (e in ("ere", "iere") and m.endswith("er"))
+            or (e in ("ve", "ive") and m.endswith("f")))
+
+
+def _is_feminine(fem: str, masc: str) -> bool:
+    """Whether `fem` is the feminine of `masc` ("Technicienne" of "Technicien"). An English "-ist", "-yst" or "-ect" is not
+    a French masculine: in "GIS Analyst / Analyste SIG" the two words are two languages, not two genders."""
+    f, m = fold(fem), fold(masc)
+    if m.endswith(ENGLISH_ENDINGS) or f == m:
+        return False
+    return f in {m + "e", m + "ne", m + "le", m + "fe", m + "in", m[:-1] + "se" if m.endswith("eur") else "",
+                 m[:-3] + "rice" if m.endswith("teur") else "", m[:-2] + "ere" if m.endswith("er") else "",
+                 m[:-1] + "ve" if m.endswith("f") else ""} - {""}
+
+
+def _same_case(like: str, word: str) -> str:
+    return word.upper() if like.isupper() and len(like) > 1 else word[:1].upper() + word[1:] if like[:1].isupper() else word
+
+
+def masculine(text: str) -> str:
+    """The text with every inclusive or double form reduced to its masculine word, and feminine-only roles made masculine."""
+    def suffix(m: re.Match) -> str:
+        base = re.search(rf"{LETTER}+$", m.string[:m.start()]).group(0)
+        ending, separator = (m.group(1), "(") if m.group(1) else (m.group(3), m.group(2))  # "(e)s": the "s" stays
+        german = fold(ending) in ("in", "innen") and separator in GERMAN_SEPARATORS
+        return ("s" if m.group(4) else "") if german or _feminine_of(base, ending) else m.group(0)
+
+    def double(m: re.Match) -> str:
+        first, second = m.group(1), m.group(3)
+        return first if _is_feminine(second, first) else second if _is_feminine(first, second) else m.group(0)
+
+    def role(m: re.Match) -> str:
+        masc = FEMININE_ROLES.get(fold(m.group(0)))
+        return _same_case(m.group(0), masc) if masc else m.group(0)
+
+    text = SPACED_E_RE.sub("", text or "")
+    text = FEMININE_SUFFIX_RE.sub(suffix, text)
+    text = DOUBLE_FORM_RE.sub(double, text)
+    return WORD_RE.sub(role, text)
+
+
+def position_fields(position: str, lang: str) -> dict[str, str]:
+    """The letter's two position fields for a position: in English the subject names it bare ("the position of GIS
+    Engineer") and the body with its article ("as a GIS Engineer"); in French both with theirs ("d'Expert SIG")."""
+    return {"subject_position": position.strip() if lang == "en" else with_article(position, lang),
+            "body_position": with_article(position, lang)}
 
 
 MONTHS_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
@@ -111,8 +196,7 @@ def values_for(template: str, *, company: str, position: str, now: datetime, con
     ("the position of GIS Engineer") and the body with its article ("as a GIS Engineer")."""
     master, lang = fields(template), language_of(template)
     values = {"place_date": place_date(master.get("place_date", ""), now, lang), "company": company.strip(),
-              "subject_position": position.strip() if lang == "en" else with_article(position, lang),
-              "body_position": with_article(position, lang)}
+              **position_fields(position, lang)}
     if contact and contact.strip():
         values["recipient"] = (f"For the attention of {contact.strip()}" if lang == "en" else f"À l'attention de {contact.strip()}")
     return values

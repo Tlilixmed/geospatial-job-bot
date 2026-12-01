@@ -11,7 +11,8 @@ environment or from `.smtp.env` in the applications folder (outside the reposito
   SMTP_NAME       the sender's display name
 
 Nothing is sent when the application is not "ready", when a document is missing, of another language, or changed since it
-was generated, when a document gives another address than SMTP_FROM, or when this address already received it.
+was generated, when the letter names the position otherwise than today's rule does, when a document gives another address
+than SMTP_FROM, or when this address already received it.
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ from pathlib import Path
 from ..utils.dates import to_iso
 from . import cv as CV
 from . import engine as E
-from .letter import clean_position
+from .letter import clean_position, position_fields
 
 SETTINGS_FILE = ".smtp.env"
 EMAIL_FILES = {"fr": "Email_FR.txt", "en": "Email_EN.txt"}
@@ -77,6 +78,18 @@ def _addresses(text: str) -> set[str]:
     return {a.lower() for a in ADDRESS_RE.findall(text or "")}
 
 
+PREPARE_AGAIN = "prepare the application again"
+
+
+def stale_position(report: dict) -> str | None:
+    """How the prepared letter names the position, when today's rule names it otherwise (a letter prepared before the rule
+    changed, as on 2026-12-01: the masculine only, never "Coordonnateur(-rice)"); None when the letter is today's."""
+    letter = next((d for d in report.get("documents") or [] if d.get("document") == "Motivation letter"), {})
+    want = position_fields(clean_position((report.get("job") or {}).get("title") or ""), letter.get("language") or "fr")
+    return next((c.get("to") for c in letter.get("changes") or []
+                 if c.get("change") == "field" and c.get("field") in want and c.get("to") != want[c["field"]]), None)
+
+
 def compose(root: Path, folder: Path, to: str, *, test: bool = False) -> tuple[EmailMessage, dict]:
     """The message for one prepared application, after every check. Raises SendError with the reason."""
     settings = load_settings(root)
@@ -97,6 +110,9 @@ def compose(root: Path, folder: Path, to: str, *, test: bool = False) -> tuple[E
             [f"{d['document']}: {d['reason']}" for d in report["documents"] if d["decision"] == E.REVIEW]
             + [f"the posting asks for {r['item']}" for r in report.get("posting_asks_for", [])]))
     docs = {d["document"]: d for d in report["documents"]}
+    old = stale_position(report)
+    if old:
+        raise SendError(f"the letter names the position \"{old}\", today \"{clean_position(report['job']['title'])}\": {PREPARE_AGAIN}")
     langs = {d.get("language") for d in docs.values()}
     if len(langs) != 1 or None in langs:
         raise SendError(f"the CV and the letter are not in one language: {sorted(map(str, langs))}")
