@@ -169,15 +169,22 @@ every link's parameters (LinkedIn's carry one-time sign-in tokens) and the foote
 bucket for a week (`mail-alerts/`). Each scraper run reads the jobs and fetches up to 12 posting texts through JobSpy's LinkedIn
 reader, so the normal rules apply. A posting whose text cannot be read stays title-only evidence, at most *Possible*.
 
-**Employer replies** can use the same address, or a second rule such as `jobs@yourdomain`: use it on your applications, or forward
-employer mail to it.
+**Employer replies** go to the Gmail address your applications carry, so they come here the same way, through a filter.
+Use a second rule for them (say `replies-x3n8w`, Send to a Worker, the same Worker), then in Gmail: search box → **Show search
+options** → Subject: `candidature OR application OR applying OR entretien OR interview OR postulé` → **Create filter** →
+**Forward it to** that address. Widen it as you like: mail that is about none of your applications and does not read like an
+answer to one stays in the Worker, unsaid.
 
-Each mail is matched to one of your applications by the sender's domain or the company name, read for its meaning
-(rejection, interview invitation, offer, acknowledgement; English and French wording) and, when the reading is clear
-and the application is known, recorded as an outcome, with a Telegram line such as *📧 Mail from talent@acme.com reads
-like an interview invitation for GIS Analyst — Acme — recorded as interview* (subject and verdict only; the body never
-reaches the chat). An interview invitation also triggers the interview sheet. `/outcome code applied` undoes a wrong
-reading. Mail that matches nothing is only announced.
+Each mail is matched to one of your applications: exactly when it replies to an application e-mail the bot sent (its
+Message-ID in In-Reply-To or References), else by the address the application went to (another mailbox of the same
+organisation counts; a public one such as gmail.com does not), the sender's domain or the company name. The From line
+counts, not the envelope, which Gmail's forwarding sets to your own account. It is read for its meaning (rejection,
+interview invitation, offer, acknowledgement; English and French wording) and, when the reading is clear and the
+application is known, recorded as an outcome, with a Telegram line such as *📧 Mail from talent@acme.com reads like an
+interview invitation for GIS Analyst — Acme — recorded as interview* (subject and verdict only; the body never reaches the
+chat). An interview invitation also triggers the interview sheet. `/outcome code applied` undoes a wrong reading. A mail
+about an application that no words classify is read by Workers AI (step 7), and its reading is shown as a suggestion with
+the `/outcome` command that would record it: the AI never records anything.
 
 ## Which chat? Getting TELEGRAM_CHAT_ID right
 Send `/id` in the chat you want to use. The bot answers there with the chat id, the chat type, your user id, and

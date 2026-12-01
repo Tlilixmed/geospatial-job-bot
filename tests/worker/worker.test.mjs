@@ -518,12 +518,72 @@ test("email replies are matched to applications, classified and recorded", async
   assert.equal(prefs.applied["lever:old:9"].status, "interview");
   assert.match(h.sent[1].text, /an interview invitation/);
   assert.ok([...h.objects.keys()].some((k) => k.startsWith("inbox/")));  // the interview sheet was requested from Python
+  const said = h.sent.length;
   await run(mail({ from: "newsletter@unknown.example", subject: "Weekly digest", body: "Lots of jobs this week." }));
-  assert.match(h.sent.at(-1).text, /is not one I can classify/);
+  assert.equal(h.sent.length, said);  // about no application, reads like nothing: not even its subject is said
   assert.equal(h.stored("state/prefs.json").applied["gh:acme:1"].status, "rejected");  // untouched
   await run(mail({ from: "jobs@acmegeospatial.com", subject: "Thank you for applying", body: "We have received your application and will be in touch." }));
   assert.match(h.sent.at(-1).text, /an acknowledgement.*probably about/);
   assert.equal(h.stored("state/prefs.json").applied["gh:acme:1"].status, "rejected");  // an acknowledgement changes nothing
+});
+
+/** A mail Gmail forwarded: the envelope sender is the owner's account, the employer is in the From line. */
+function forwarded({ from, subject, body, headers = {} }) {
+  const m = mail({ from, subject, body });
+  m.from = "owner+caf_=replies=jobs.example.test@gmail.com";
+  m.headers = new Map([["subject", subject], ["from", from], ...Object.entries(headers)]);
+  return m;
+}
+
+test("forwarded replies: matched by the application e-mail they answer, else by the address it went to", async () => {
+  const applied = {
+    "francetravail:1": { title: "Coordonnateur SIG", company: "Groupe Exemple", at: iso(30), status: "applied", auto_sent: true,
+      sent_to: "rh@bureau.example" },
+    "francetravail:2": { title: "Cartographe", company: "Géo Conseil", at: iso(30), status: "applied", auto_sent: true,
+      sent_to: "recrutement.geoconseil@gmail.com" } };
+  const h = harness({ index: makeIndex([]), prefs: { applied } });
+  h.objects.set("state/autosend.json", JSON.stringify({
+    "francetravail:1": { code: "aaaaa", status: "sent", to: "rh@bureau.example", message_id: "<175.1@gmail.com>" },
+    "test:francetravail:9": { code: "bbbbb", status: "test", message_id: "<9.9@gmail.com>" } }));
+  const run = async (m) => { const pending = []; await worker.email(m, h.env, { waitUntil: (p) => pending.push(p) }); await Promise.all(pending); };
+  // a reply from a person the application never named, whose company is not in its address: the Message-ID says which
+  await run(forwarded({ from: "Claire Martin <c.martin@cabinet-associe.example>", subject: "Re: Candidature – Coordonnateur SIG / Mohamed Tlili",
+    body: "Bonjour, nous souhaitons convenir d'un entretien. Quelles sont vos disponibilités la semaine prochaine ?",
+    headers: { "in-reply-to": "<175.1@gmail.com>", references: "<175.1@gmail.com>" } }));
+  assert.equal(h.stored("state/prefs.json").applied["francetravail:1"].status, "interview");
+  const told = h.sent.find((m) => /reads like an interview invitation/.test(m.text));
+  assert.match(told.text, /Mail from c\.martin@cabinet-associe\.example reads like an interview invitation for <b>Coordonnateur SIG<\/b>/);
+  assert.ok(h.sent.every((m) => !/owner\+caf_/.test(m.text)));  // never the forwarding envelope
+  // another mailbox of the domain the application went to
+  await run(forwarded({ from: "direction@bureau.example", subject: "Votre candidature",
+    body: "Malheureusement, nous ne pouvons pas donner suite à votre candidature." }));
+  assert.equal(h.stored("state/prefs.json").applied["francetravail:1"].status, "rejected");
+  // a public mailbox: the same domain (gmail.com) says nothing about the employer
+  await run(forwarded({ from: "someone.else@gmail.com", subject: "Réponse", body: "Malheureusement, nous ne pouvons pas donner suite." }));
+  assert.equal(h.stored("state/prefs.json").applied["francetravail:2"].status, "applied");
+  assert.match(h.sent.at(-1).text, /reads like a rejection\.\n/);  // reported, about no application
+  // ...but the very address it went to is that application
+  await run(forwarded({ from: "recrutement.geoconseil@gmail.com", subject: "Réponse", body: "Malheureusement, nous ne pouvons pas donner suite." }));
+  assert.equal(h.stored("state/prefs.json").applied["francetravail:2"].status, "rejected");
+  // a reply to the test e-mail is no application's
+  await run(forwarded({ from: "x@unrelated.example", subject: "Re: test", body: "ok", headers: { "in-reply-to": "<9.9@gmail.com>" } }));
+  assert.equal(h.sent.at(-1).text.includes("x@unrelated.example"), false);
+});
+
+test("a reply about an application that no words classify gets the AI's reading, as a suggestion only", async () => {
+  const applied = { "francetravail:1": { title: "Coordonnateur SIG", company: "Groupe Exemple", at: iso(30), status: "applied",
+    sent_to: "rh@bureau.example" } };
+  for (const [answer, expect] of [["interview", /Workers AI reads it as an interview invitation\. Not recorded: \/outcome \w{5} interview records it\./],
+    ["Received.", /Workers AI reads it as an acknowledgement: nothing to record\./],
+    ["I think it may be positive", /Tell me what it was/]]) {
+    const h = harness({ index: makeIndex([]), prefs: { applied }, ai: answer });
+    const pending = [];
+    await worker.email(forwarded({ from: "rh@bureau.example", subject: "Suite à votre envoi",
+      body: "Pouvez-vous nous rappeler au standard demain matin ?" }), h.env, { waitUntil: (p) => pending.push(p) });
+    await Promise.all(pending);
+    assert.match(h.sent.at(-1).text, expect);
+    assert.equal(h.stored("state/prefs.json").applied["francetravail:1"].status, "applied");  // never recorded by the AI
+  }
 });
 
 // ---------------------------------------------------------------------------- review round (docs/REVIEW.md F58-F67)
@@ -1005,7 +1065,7 @@ test("a LinkedIn mail without job links is reported, and other LinkedIn mail tak
   const other = harness({ index: makeIndex([]) });
   await deliver(alertMail({ from: "LinkedIn <jobs-noreply@linkedin.com>", subject: "Your application was viewed", body: "Someone viewed it." }), other.env);
   assert.equal(alertsIn(other).length, 0);
-  assert.match(other.sent[0].text, /not one I can classify/);
+  assert.equal(other.sent.length, 0);  // the normal path: about no application, reads like nothing, so nothing is said
 });
 
 test("Gmail's forwarding code reaches the chat, ringing, only when the sender is verified", async () => {
@@ -1016,7 +1076,7 @@ test("Gmail's forwarding code reaches the chat, ringing, only when the sender is
   assert.equal(h.sent[0].disable_notification, undefined);
   const forged = harness({ index: makeIndex([]) });
   await deliver(alertMail({ from: "Gmail Team <forwarding-noreply@google.com>", subject, auth: "mx.cloudflare.net; dmarc=fail", body: "Confirm." }), forged.env);
-  assert.doesNotMatch(forged.sent[0].text, /Confirmation code/);
+  assert.equal(forged.sent.length, 0);  // not relayed, and its subject (with the code) is not said either
 });
 
 // ---------------------------------------------------------------------------- feedback with a reason

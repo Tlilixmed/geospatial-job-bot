@@ -1221,11 +1221,13 @@ async function sendStarter(env) {
 }
 
 // ---------------------------------------------------------------------------- application replies by email (optional)
-// Cloudflare Email Routing can hand mail for an address on your domain (say jobs@yourdomain) to this Worker. Apply
-// with that address, and the answers come back through here: the mail is matched to one of your applications by the
-// sender's domain or the company name, classified from the subject and the text, recorded as an outcome when the
-// reading is clear, and summarised in Telegram (subject and verdict only, never the body). It is a reading, not a
-// judgement: /outcome code <status> overrides it.
+// Cloudflare Email Routing hands mail for an address on your domain (say replies@yourdomain) to this Worker, and a
+// Gmail filter forwards the answers to your applications there (the applications themselves keep your Gmail address).
+// A mail is matched to one of your applications: exactly when it replies to an application e-mail the bot sent (its
+// Message-ID), else by the address the application went to, the sender's domain or the company name. It is classified
+// from the subject and the text, recorded as an outcome when the reading is clear, and summarised in Telegram (subject
+// and verdict only, never the body). A mail about an application that no words classify is read by Workers AI, as a
+// suggestion only. It is a reading, not a judgement: /outcome code <status> overrides it.
 const MAIL_KINDS = [
   ["rejected", /\b(unfortunately|regret|regrettably|not (?:been )?(?:selected|successful|shortlisted|retained)|decided (?:not )?to (?:move|go|proceed) (?:forward|ahead) with other|not (?:be )?moving forward|other candidates|will not be (?:progressing|proceeding)|position has been filled|malheureusement|ne (?:pouvons|pourrons) pas donner suite|ne donnerons pas suite|n'?(?:a|avons) pas (?:été )?retenu|candidature n'?a pas été retenue|pas été sélectionn)/i],
   ["offer", /\b(offer letter|pleased to (?:offer|extend)|job offer|formal offer|proposition d'?embauche|offre d'?emploi ferme|heureux de vous proposer)\b/i],
@@ -1292,8 +1294,26 @@ function classifyMail(subject, text) {
   return "";
 }
 
+// a mailbox anyone can open: the same domain says nothing about the employer (orange.fr is; orange.com is the company)
+const PUBLIC_MAIL = /^(?:gmail\.com|googlemail\.com|yahoo\.[a-z.]+|ymail\.com|hotmail\.[a-z.]+|outlook\.[a-z.]+|live\.[a-z.]+|msn\.com|icloud\.com|me\.com|aol\.com|gmx\.[a-z.]+|proton\.me|protonmail\.com|orange\.fr|wanadoo\.fr|free\.fr|laposte\.net|topnet\.tn|planet\.tn|yandex\.[a-z.]+|mail\.com)$/;
+const MAIL_HOST_PREFIX = /^(mail|jobs|careers|recruiting|hr|noreply|no-reply|talent)\./;
+
+/** The application this mail answers, exactly: the bot's own application e-mails carry a Message-ID, kept in the book of
+ * automatic applications (state/autosend.json), and a reply names it in In-Reply-To or References. */
+function answeredApplication(prefs, book, headers) {
+  const ids = `${headers.get("in-reply-to") || ""} ${headers.get("references") || ""}`.toLowerCase().match(/<[^<>\s]+>/g) || [];
+  if (!ids.length || !book || typeof book !== "object") return null;
+  for (const [id, entry] of Object.entries(book)) {
+    const sent = entry && entry.message_id ? String(entry.message_id).toLowerCase() : "";
+    if (sent && ids.includes(sent) && Object.hasOwn(prefs.applied, id)) return { id, score: 10, application: prefs.applied[id], exact: true };
+  }
+  return null;
+}
+
 function matchApplication(prefs, fromAddress, subject, text) {
-  const domain = (String(fromAddress).split("@")[1] || "").toLowerCase().replace(/^(mail|jobs|careers|recruiting|hr|noreply|no-reply|talent)\./, "");
+  const from = String(fromAddress).toLowerCase();
+  const fullDomain = from.split("@")[1] || "";
+  const domain = fullDomain.replace(MAIL_HOST_PREFIX, "");
   const domainCore = domain.split(".")[0];
   const haystack = fold(`${subject} ${text.slice(0, 3000)}`);
   let best = null;
@@ -1301,7 +1321,11 @@ function matchApplication(prefs, fromAddress, subject, text) {
     const company = fold(a.company || "");
     const words = company.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !["the", "inc", "ltd", "llc", "gmbh", "corp", "group", "company"].includes(w));
     let score = 0;
-    if (words.length && domainCore.length >= 3 && words.some((w) => domainCore.includes(w) || w.includes(domainCore))) score += 3;
+    // the address the bot sent the application to, or another mailbox of the same organisation
+    const sentTo = String(a.sent_to || "").toLowerCase().split(/[,\s]+/).filter(Boolean);
+    const sentDomains = sentTo.map((s) => s.split("@")[1] || "").filter((d) => d && !PUBLIC_MAIL.test(d)).map((d) => d.replace(MAIL_HOST_PREFIX, ""));
+    if (sentTo.includes(from) || (domain && !PUBLIC_MAIL.test(fullDomain) && sentDomains.includes(domain))) score += 3;
+    else if (words.length && domainCore.length >= 3 && words.some((w) => domainCore.includes(w) || w.includes(domainCore))) score += 3;
     if (company && haystack.includes(company)) score += 2;
     if (a.title && haystack.includes(fold(a.title))) score += 2;
     if (score > (best ? best.score : 1)) best = { id, score, application: a };
@@ -1381,8 +1405,11 @@ async function handleMail(message, env) {
   const text = raw ? mailText(raw) : "";
   const kind = classifyMail(subject, text);
   let prefs = await loadPrefs(env);
-  let found = matchApplication(prefs, message.from, subject, text);
-  const sender = String(message.from).replace(/^[^<]*<|>.*$/g, "");
+  // forwarded by Gmail, the envelope sender is the owner's own account: the employer is in the From line
+  const book = await readJson(env, BOOK_KEY);
+  const match = () => answeredApplication(prefs, book, message.headers) || matchApplication(prefs, claimed, subject, text);
+  let found = match();
+  const sender = claimed;
   const about = found ? `<b>${esc(found.application.title)}</b>${found.application.company ? ` — ${esc(found.application.company)}` : ""}` : "";
   // recorded only when the mail is clearly about that application (the sender's domain, or the employer and the title
   // together), is not bulk mail, and the step follows from the status on record
@@ -1395,7 +1422,7 @@ async function handleMail(message, env) {
       (info.history = info.history || []).push({ at: now, status: kind, source: "email" });
       if (await savePrefs(env, prefs)) break;
       prefs = await loadPrefs(env);  // changed meanwhile: once more on the fresh copy
-      found = matchApplication(prefs, message.from, subject, text);
+      found = match();
     }
     if (!found) return;
     const code = await codeOf(found.id);
@@ -1405,12 +1432,40 @@ async function handleMail(message, env) {
     return;
   }
   if (bulk && !found) return;  // a newsletter about nobody we applied to: not worth a message
-  const verdict = kind ? `reads like ${MAIL_STATUS_TEXT[kind]}` : "is not one I can classify";
+  // Gmail forwards what its filter catches, and a filter catches more than replies: a mail about no application that
+  // does not read like one either stays here, its subject unsaid
+  if (!found && !kind) return;
+  const verdict = kind ? `reads like ${MAIL_STATUS_TEXT[kind]}` : "is not one I can classify by its words";
   const held = found && kind && kind !== "received"
     ? `\nNot recorded (${bulk ? "bulk mail" : found.score < 3 ? "the link to that application is weak" : `it is already '${found.application.status || "applied"}'`}): /outcome ${await codeOf(found.id)} ${kind} records it.`
     : "";
-  await reply(env, [`📧 Mail from ${esc(sender)} ${verdict}${found ? ` (probably about ${about})` : ""}.\n<i>${esc(subject.slice(0, 120))}</i>${held}`
-    + (found && kind ? "" : "\nTell me what it was: /outcome code interview|rejected|offer")], false);
+  // about an application, but no words to go by: Workers AI reads it, and its reading is only ever a suggestion
+  const guess = found && !kind && text ? await aiMailKind(env, subject, text) : "";
+  const suggested = !guess || guess === "other" ? ""
+    : guess === "received" ? "\nWorkers AI reads it as an acknowledgement: nothing to record."
+      : `\nWorkers AI reads it as ${MAIL_STATUS_TEXT[guess]}. Not recorded: /outcome ${await codeOf(found.id)} ${guess} records it.`;
+  await reply(env, [`📧 Mail from ${esc(sender)} ${verdict}${found ? ` (${found.exact ? "a reply to your application:" : "probably about"} ${about})` : ""}.\n<i>${esc(subject.slice(0, 120))}</i>${held}${suggested}`
+    + (found && (kind || suggested) ? "" : "\nTell me what it was: /outcome code interview|rejected|offer")], false);
+}
+
+const MAIL_AI_PROMPT = "You read an e-mail that a job applicant received about one of their applications. Answer with one word: "
+  + "rejected (the application is turned down), interview (they want to arrange an interview, a call or a test), offer (a job offer), "
+  + "received (only an acknowledgement that the application arrived), or other.";
+
+/** One of the MAIL_STATUS_TEXT kinds, or "other", or "" when there is no reading (no AI binding, an error, an odd answer). */
+async function aiMailKind(env, subject, text) {
+  if (!env.AI) return "";
+  try {
+    const result = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+      messages: [{ role: "system", content: MAIL_AI_PROMPT }, { role: "user", content: `Subject: ${subject}\n\n${text.slice(0, 3000)}` }],
+      max_tokens: 5,
+      temperature: 0,
+    });
+    const word = (String((result && result.response) || "").trim().toLowerCase().match(/^[a-z]+/) || [])[0];
+    return word === "other" || Object.hasOwn(MAIL_STATUS_TEXT, word || "") ? word : "";
+  } catch {
+    return "";
+  }
 }
 
 export default {
