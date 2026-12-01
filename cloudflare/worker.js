@@ -1120,9 +1120,9 @@ async function github(env, method, path, body) {
 
 /** True when a scraper run is queued or in progress. A question GitHub does not answer counts as "none": the kick
  * cap bounds what a wrong guess can cost. */
-async function scraperBusy(env) {
+async function scraperBusy(env, workflow = "scraper.yml") {
   for (const status of ["queued", "in_progress"]) {
-    const response = await github(env, "GET", `scraper.yml/runs?status=${status}&per_page=1`);
+    const response = await github(env, "GET", `${workflow}/runs?status=${status}&per_page=1`);
     const body = response.ok ? await response.json().catch(() => null) : null;
     if (body && body.total_count > 0) return true;
   }
@@ -1191,6 +1191,33 @@ async function watchdog(env) {
     await env.INBOX.put(keyOf(env, WATCHDOG_KEY), JSON.stringify(next), { httpMetadata: { contentType: "application/json" } });
   }
   return outcome;
+}
+
+// ---------------------------------------------------------------------------- send starter (the same Cron Trigger)
+// The send run (send.yml) sends the automatic applications whose veto window has passed, and /sendto requests. Its own
+// GitHub schedule, every 20 minutes, ran once in its first 25 hours (2026-11-30 to 12-01): applications due at 01:00
+// went out at 08:57. So each hour this Worker reads the book of automatic applications and starts a send run when one
+// is due or a /sendto is still waiting, sending is not paused, and no send run is queued or running. It only starts the
+// run: Python checks everything again and decides what goes (the same rule as `send-due --check`).
+const BOOK_KEY = "state/autosend.json";
+
+async function sendStarter(env) {
+  if (!env.INBOX) return "no bucket";
+  const book = await readJson(env, BOOK_KEY);
+  const prefs = await readJson(env, PREFS_KEY);
+  if (!book && !prefs) return "nothing to read";
+  if (prefs && prefs.paused) return "paused";  // the send run holds everything while paused: no run to start
+  const now = Date.now();
+  const entries = book && typeof book === "object" ? book : {};
+  const due = Object.values(entries).some((e) => e && e.status === "pending"
+    && (!e.send_after || !(Date.parse(e.send_after) > now)));
+  const asked = Object.entries((prefs && prefs.autosend_requests) || {})
+    .some(([cid, req]) => ((entries[cid] || {}).request_at) !== ((req || {}).at));
+  if (!due && !asked) return "nothing due";
+  if (await scraperBusy(env, "send.yml")) return "running";
+  const started = await github(env, "POST", "send.yml/dispatches", { ref: "main" });
+  // a refused start is the watchdog's to report (the same GITHUB_TOKEN starts the scraper): tried again next hour
+  return started.ok ? "started" : `refused (HTTP ${started.status})`;
 }
 
 // ---------------------------------------------------------------------------- application replies by email (optional)
@@ -1394,6 +1421,8 @@ export default {
 
   async scheduled(event, env, ctx) {
     ctx.waitUntil(watchdog(env).catch((error) => console.log("watchdog error", String(error && error.message ? error.message : error))));
+    ctx.waitUntil(sendStarter(env).then((outcome) => console.log("send starter", outcome))
+      .catch((error) => console.log("send starter error", String(error && error.message ? error.message : error))));
   },
 
   async fetch(request, env, ctx) {

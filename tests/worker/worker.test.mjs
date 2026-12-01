@@ -365,6 +365,47 @@ test("filler: an index 1.75 h old starts the scraper, unless a run is queued or 
   assert.equal(h.sent.length, 0);
 });
 
+test("send starter: an application past its veto window, or a waiting /sendto, starts a send run", async () => {
+  const sendStarts = (h) => h.requests.filter((r) => r === "POST https://api.github.com/repos/o/r/actions/workflows/send.yml/dispatches").length;
+  const future = new Date(Date.now() + HOUR).toISOString();
+  const h = harness({ index: makeIndex([]), prefs: { paused: false } });
+  h.indexAge(0.5);  // the scraper is fresh: only the send starter could start anything
+  h.objects.set("state/autosend.json", JSON.stringify({
+    "gh:acme:1": { code: "419b7", status: "pending", send_after: future },  // inside its veto window
+    "gh:acme:2": { code: "2fd2a", status: "sent", send_after: iso(5) },
+    "test:gh:acme:3": { code: "33338", status: "test" } }));
+  await h.tick();
+  assert.equal(h.requests.length, 0);  // nothing due: GitHub is not even asked
+
+  const book = h.stored("state/autosend.json");
+  book["gh:acme:1"].send_after = iso(0.1);  // the window has passed
+  h.objects.set("state/autosend.json", JSON.stringify(book));
+  h.runs.in_progress = 1;
+  await h.tick();
+  assert.equal(sendStarts(h), 0);  // a send run is busy: it takes the due one, or the next hour's start does
+  assert.ok(h.requests.includes("GET https://api.github.com/repos/o/r/actions/workflows/send.yml/runs?status=in_progress&per_page=1"));
+  h.runs.in_progress = 0;
+  await h.tick();
+  assert.equal(sendStarts(h), 1);
+  assert.equal(h.sent.length, 0);  // routine: nothing is said, and nothing is written
+  assert.ok(!h.writes.length);
+
+  h.objects.set("state/prefs.json", JSON.stringify({ paused: true }));
+  await h.tick();
+  assert.equal(sendStarts(h), 1);  // paused: the send run would hold everything anyway
+
+  book["gh:acme:1"].status = "sent";
+  h.objects.set("state/autosend.json", JSON.stringify(book));
+  h.objects.set("state/prefs.json", JSON.stringify({ paused: false,
+    autosend_requests: { "gh:acme:2": { code: "2fd2a", to: ["a@b.example"], at: iso(0.2) } } }));
+  await h.tick();
+  assert.equal(sendStarts(h), 2);  // a /sendto whose own start was lost
+  book["gh:acme:2"].request_at = h.stored("state/prefs.json").autosend_requests["gh:acme:2"].at;
+  h.objects.set("state/autosend.json", JSON.stringify(book));
+  await h.tick();
+  assert.equal(sendStarts(h), 2);  // handled already
+});
+
 test("watchdog: a scraper that crashes is started again after 1, 2 and 4 hours, then left alone; one ring, then recovery", async () => {
   const h = harness({ index: makeIndex([]) });
   const lastKick = (hoursAgo) => {  // let time pass since the last run the Worker started

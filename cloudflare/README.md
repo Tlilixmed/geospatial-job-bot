@@ -114,6 +114,11 @@ minute does not help. Scheduled workflows are also **disabled silently after 60 
 Worker → **Settings → Triggers → Cron Triggers → Add** → `41 * * * *` (every hour, at minute 41) → Save.
 If a trigger `0 * * * *` exists from an earlier version, replace it.
 
+The same hourly trigger starts the **send run** (`send.yml`) when an automatic application's veto window has passed
+or a `/sendto` is still waiting, sending is not paused, and no send run is queued or running. The send run's own
+20-minute GitHub schedule ran once in its first 25 hours; with the trigger, a due application goes out within the
+hour. The Worker only starts the run: Python checks everything again and decides what goes.
+
 Every hour the Worker asks R2 when `state/index.json` was last uploaded (a `head()`, the file is not read). When that
 is at least 1¾ hours ago and GitHub has no scraper run queued or in progress, it re-enables the workflow and starts
 a run itself, without a message: that is routine gap filling, and the GitHub schedule stays as a backup. A scraper
