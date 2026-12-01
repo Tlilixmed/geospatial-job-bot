@@ -1,3 +1,4 @@
 requests>=2.31,<3
 boto3>=1.35.69,<2   # IfMatch on put_object (conditional preference writes)
 beautifulsoup4>=4.12,<5
+protego>=0.3,<1   # robots.txt per RFC 9309 (wildcards, longest match) on every Python

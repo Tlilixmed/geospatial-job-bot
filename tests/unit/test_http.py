@@ -97,6 +97,19 @@ def test_robots_disallow_and_crawl_delay():
     assert c.robots.sitemaps("https://site.com/") == ["https://site.com/jobs-sitemap.xml"]
 
 
+def test_robots_wildcards_end_anchors_and_the_longest_rule_are_obeyed():
+    # urllib.robotparser on Python 3.12 (the runners) reads these as plain prefixes: it would fetch all three disallowed
+    robots = ("User-agent: *\nDisallow: /*?sort=\nDisallow: /*.pdf$\nDisallow: /jobs/\nAllow: /jobs/public/\n"
+              "Disallow: /tie\nAllow: /tie\n")
+    s = FakeSession({"https://site.com/robots.txt": FakeResponse(200, robots, headers={"Content-Type": "text/plain"})})
+    c, _ = client_for(s)
+    for url, allowed in [("https://site.com/careers?sort=date", False), ("https://site.com/files/offer.pdf", False),
+                         ("https://site.com/files/offer.pdf?v=2", True), ("https://site.com/jobs/12", False),
+                         ("https://site.com/jobs/public/12", True), ("https://site.com/careers", True),
+                         ("https://site.com/tie", True)]:  # an Allow as long as the Disallow wins
+        assert c.robots.allowed(url) is allowed, url
+
+
 def test_robots_unreachable_means_disallow():
     s = FakeSession({"https://down.com/robots.txt": [FakeResponse(503)], "https://down.com/": FakeResponse(200, "x")})
     c, _ = client_for(s)

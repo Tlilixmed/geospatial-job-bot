@@ -1,4 +1,8 @@
-"""robots.txt handling built on urllib.robotparser.
+"""robots.txt handling built on Protego (the parser Scrapy uses).
+
+urllib.robotparser before Python 3.13.14 reads "Disallow: /*?sort=" and "Disallow: /private$" as plain prefixes, which
+match nothing, so a site's wildcard rules were not obeyed on the runners (Python 3.12). Protego follows RFC 9309 on every
+Python: "*" and "$" in paths, and the longest matching rule wins, Allow on a tie.
 
 Behaviour follows RFC 9309:
 * 2xx  -> parse and obey
@@ -12,7 +16,8 @@ from __future__ import annotations
 import logging
 import threading
 from urllib.parse import urlsplit
-from urllib.robotparser import RobotFileParser
+
+from protego import Protego
 
 log = logging.getLogger(__name__)
 
@@ -22,7 +27,7 @@ class RobotsCache:
         self.client = client
         self.agent_token = agent_token
         self.max_crawl_delay = max_crawl_delay
-        self._parsers: dict[str, RobotFileParser | str] = {}
+        self._parsers: dict[str, Protego | str] = {}
         self._lock = threading.Lock()
         self._origin_locks: dict[str, threading.Lock] = {}
 
@@ -32,7 +37,7 @@ class RobotsCache:
         origin = f"{parts.scheme}://{parts.netloc}".lower()
         return origin, host
 
-    def _load(self, origin: str, host: str) -> RobotFileParser | str:
+    def _load(self, origin: str, host: str) -> Protego | str:
         from .http import FetchError  # local import to avoid cycle
 
         robots_url = f"{origin}/robots.txt"
@@ -45,13 +50,11 @@ class RobotsCache:
                 return "ALLOW_ALL"
             log.info("robots.txt unreachable for %s (%s): treating as disallow", origin, exc.kind)
             return "DISALLOW_ALL"
-        parser = RobotFileParser()
-        parser.set_url(robots_url)
         try:
             text = response.content.decode("utf-8-sig", "replace")  # a BOM before "User-agent" hides the first group
         except Exception:
             text = ""
-        parser.parse(text.splitlines())
+        parser = Protego.parse(text)
         delay = parser.crawl_delay(self.agent_token)
         if delay:
             try:
@@ -60,7 +63,7 @@ class RobotsCache:
                 pass
         return parser
 
-    def _parser_for(self, url: str) -> RobotFileParser | str:
+    def _parser_for(self, url: str) -> Protego | str:
         origin, host = self._origin(url)
         with self._lock:
             if origin in self._parsers:
@@ -81,10 +84,10 @@ class RobotsCache:
             return True
         if parser == "DISALLOW_ALL":
             return False
-        return parser.can_fetch(self.agent_token, url)
+        return parser.can_fetch(url, self.agent_token)
 
     def sitemaps(self, url: str) -> list[str]:
         parser = self._parser_for(url)
         if isinstance(parser, str):
             return []
-        return list(parser.site_maps() or [])
+        return list(parser.sitemaps)
