@@ -22,7 +22,7 @@ from ..utils.dates import age_hours, parse_datetime, plausible_posting_date, to_
 from ..utils.http import FetchError
 from ..insights.timing import deadline_passed
 from ..utils.text import fold, html_to_text, normalize_company, normalize_title
-from .fusion import FusedJob
+from .fusion import FALLBACK_SOURCE, FusedJob
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +52,10 @@ def _apply(rec: JobRecord, fused: FusedJob, result: MatchResult, now) -> None:
     rec.company = fused.company or rec.company
     rec.url = fused.url or rec.url
     rec.apply_url = fused.apply_url or rec.apply_url
-    if fused.apply_email:
+    # a fallback (the employer's recruitment mailbox) never replaces an address a contact field or the posting gave in an
+    # earlier run: a feed item comes every run, its posting page only when it is read again
+    fallback = (fused.apply_email_source or "").startswith(FALLBACK_SOURCE)
+    if fused.apply_email and not (fallback and rec.apply_email and not (rec.apply_email_source or "").startswith(FALLBACK_SOURCE)):
         rec.apply_email, rec.apply_email_source = fused.apply_email, fused.apply_email_source
     rec.company_url = fused.company_url or rec.company_url
     rec.location_raw = loc.raw

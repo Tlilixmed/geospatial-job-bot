@@ -48,6 +48,9 @@ class RawJob:
     from_rotation: bool = False  # discovered board checked on a rotating schedule
     geo_context: bool = False  # source is known to be geospatial (configured board, keyword search)
     apply_email: str | None = None  # an address to apply to that the source gives in a contact field
+    # the employer's recruitment mailbox the source names (Emploi territorial's feed), used only when neither a contact
+    # field nor the posting gives an address to apply to (the owner's decision, 2026-12-01)
+    fallback_email: str | None = None
     company_url: str | None = None  # the employer's own website, when the source names it (schema.org hiringOrganization)
 
     @property

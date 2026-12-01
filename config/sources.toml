@@ -192,6 +192,24 @@ geospatial = true
 country = "France"        # titles end with the town and département: "Géomaticien H/F - Angers (49)"
 place_in_title = true
 
+# Emploi territorial (French local government: communes, intercommunalités, départements; run by the CDG network). One
+# feed of the latest 100 offers of every trade (about 17 hours of postings on 2026-12-01): the title filter keeps the GIS
+# ones, about one in a hundred. The item is a summary, so the offer page is always read (site adapter in
+# scrapers/generic.py): an address it gives to apply to comes first; when it gives none (the site's own form), the
+# employer's recruitment mailbox from <author> is the fallback, as the owner decided on 2026-12-01. robots.txt allows
+# /rss and /offre/ (only /exportoffres/ and /arretes/ are disallowed).
+[[rss_feeds]]
+name = "emploi-territorial"
+url = "https://www.emploi-territorial.fr/rss"
+source_type = "feed"
+geospatial = false
+country = "France"
+employer_category = "emploi-territorial:collectivite"
+place_category = "emploi-territorial:secteurgeo"
+full_page = true
+drop_query = true                       # "?mtm_campaign=rss"
+recruitment_mailbox_in_author = true
+
 [[rss_feeds]]
 name = "gsa-uk"        # Geospatial Survey Association (UK) job board; partly non-survey roles, so titles are filtered
 url = "https://www.gsa-uk.org.uk/job-opportunities/feed/"

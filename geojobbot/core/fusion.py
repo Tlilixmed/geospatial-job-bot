@@ -124,6 +124,7 @@ def content_hash_key(raw: RawJob) -> str:
 
 
 WEAK_PREFIXES = ("url:", "fz:", "hash:")
+FALLBACK_SOURCE = "the recruitment address"  # an apply_email_source that starts so is a fallback, never better than another
 NOT_A_NAMESPACE = {"http", "https", "urn", "tag", "mailto"}  # feed guids that are URLs name no source
 
 
@@ -316,6 +317,8 @@ def fuse(raws: list[RawJob], state_jobs: dict, now) -> list[FusedJob]:
         # the stored text is cut to 6,000 characters: "send your CV to ..." is often its last line)
         contact = next((r for r in group_raws if r.apply_email), None)
         texted = None if contact else next((a for a in (one_address(r.description) for r in group_raws) if a), None)
+        # last: the employer's recruitment mailbox a source names, when nothing says where to apply (owner, 2026-12-01)
+        fallback = None if contact or texted else next((r for r in group_raws if r.fallback_email), None)
         fused.append(FusedJob(
             canonical_id=cid, raws=group_raws, title=top.title.strip(), company=_pick(group_raws, "company"),
             url=_pick(group_raws, "url"), apply_url=apply_url, description=description, location=location,
@@ -325,8 +328,10 @@ def fuse(raws: list[RawJob], state_jobs: dict, now) -> list[FusedJob]:
             from_rotation=all(r.from_rotation for r in group_raws),
             board_keys={r.board_key for r in group_raws if r.board_key}, aliases=aliases,
             fuzzy_key=fuzzy_keys[0] if fuzzy_keys else None,
-            apply_email=contact.apply_email if contact else texted,
-            apply_email_source=(f"the contact {contact.source_name} gives" if contact else "the posting" if texted else None),
+            apply_email=contact.apply_email if contact else texted or (fallback.fallback_email if fallback else None),
+            apply_email_source=(f"the contact {contact.source_name} gives" if contact else "the posting" if texted else
+                                f"{FALLBACK_SOURCE} {fallback.source_name.removeprefix('rss:')} gives; the posting names none"
+                                if fallback else None),
             company_url=_pick(group_raws, "company_url"),
         ))
     return fused

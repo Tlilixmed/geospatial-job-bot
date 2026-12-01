@@ -23,10 +23,12 @@ import html.entities as html_entities
 import logging
 import re
 import xml.etree.ElementTree as ET
+from urllib.parse import urlsplit
 from collections import Counter
 from datetime import date, datetime, timezone
 
 from ..models import BackendOutput, RawJob
+from ..utils.contacts import ADDRESS_RE, recruitment_mailbox
 from ..utils.dates import parse_datetime
 from ..utils.http import FetchError
 from ..utils.text import html_to_text
@@ -341,6 +343,14 @@ class RssFeedBackend(Backend):
 
     Runs in the discovery phase: items that carry only an excerpt have their posting page queued, so the
     generic extractor reads the full text (JSON-LD or HTML) in the same run and fusion merges the two.
+
+    Options a feed may set besides country and place_in_title:
+      employer_category  the <category domain="..."> naming the employer (Emploi territorial: its "collectivite")
+      place_category     the <category domain="..."> naming the town, written "Town, <country>"
+      full_page          read the posting page even when the item's text is long (a summary without the application)
+      drop_query         the link without its query (a feed's own tracking parameter, "?mtm_campaign=rss")
+      recruitment_mailbox_in_author  the <author> address ("x@y.fr (Employer)") as the fallback address to apply to,
+                         when it is a recruitment mailbox (recrutement@, drh@...) and not the board's own
     """
 
     name = "rss_feeds"
@@ -374,6 +384,8 @@ class RssFeedBackend(Backend):
                 return ""
             title = html_to_text(find("title", "{http://www.w3.org/2005/Atom}title"))
             link = find("link")
+            if link and feed.get("drop_query"):
+                link = link.split("?", 1)[0]
             if not link:  # Atom: the posting's page is rel="alternate" (or no rel), never rel="self" or an enclosure
                 links = entry.findall("{http://www.w3.org/2005/Atom}link")
                 pick = next((el for el in links if (el.get("rel") or "alternate") == "alternate" and el.get("href")), None)
@@ -389,9 +401,20 @@ class RssFeedBackend(Backend):
             # a board that serves one country (GSA-UK), and that may write the town into the title (GeoRezo: "... - Angers (49)")
             country = feed.get("country") or ""
             location = place_from_title(title, country) if country and feed.get("place_in_title") else country
+            categories = {el.get("domain"): (el.text or "").strip() for el in entry.findall("category") if el.get("domain")}
+            town = categories.get(feed.get("place_category") or "", "")
+            if town:
+                location = ", ".join(p for p in (town, country) if p)
+            fallback = None
+            if feed.get("recruitment_mailbox_in_author"):
+                address = (ADDRESS_RE.search(find("author")) or [None])[0]
+                board = (urlsplit(feed["url"]).hostname or "").removeprefix("www.")
+                if address and recruitment_mailbox(address) and not address.lower().endswith("@" + board):
+                    fallback = address.lower()
             jobs.append(RawJob(
                 source_type=feed.get("source_type", "feed"), source_name=f"rss:{feed.get('name', 'feed')}",
-                source_url=feed["url"], title=title, company=feed.get("company"), url=link or None,
+                source_url=feed["url"], title=title, company=categories.get(feed.get("employer_category") or "") or feed.get("company"),
+                url=link or None, fallback_email=fallback,
                 apply_url=link or None, description=html_to_text(desc), location_raw=location, posted_at=posted or touched,
                 posted_at_reliable=posted is not None, native_id=_link_native(link),
                 source_job_id=find("guid", "{http://www.w3.org/2005/Atom}id") or None, extraction_method="api",
@@ -432,7 +455,8 @@ class RssFeedBackend(Backend):
                     out.prefiltered_out += 1
                     continue
                 out.jobs.append(job)
-                if job.url and len(job.description) < self.FULL_DESCRIPTION_CHARS and not is_aggregator(job.url):
+                excerpt = len(job.description) < self.FULL_DESCRIPTION_CHARS or feed.get("full_page")
+                if job.url and excerpt and not is_aggregator(job.url):
                     if ctx.pages.add(job.url, origin="rss", priority=80, source_type=job.source_type,
                                      geo_context=job.geo_context):
                         queued += 1

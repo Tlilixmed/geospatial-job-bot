@@ -101,6 +101,19 @@ def application_address(text: str) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
+# A recruitment mailbox: recrutement@, drh-recrutement@, ressources.humaines@, rh@, personnel@, jobs@, careers@... and
+# not a person (c.dupont@), a direction or a general contact (contact@, accueil@, mairie@)
+RECRUITMENT_STEM_RE = re.compile(r"recrut|recruit|career|carriere|candidat|ressources?humaines|talent|hiring|staffing", re.I)
+RECRUITMENT_TOKENS = {"rh", "hr", "drh", "grh", "job", "jobs", "emploi", "emplois", "personnel", "apply", "cv"}
+
+
+def recruitment_mailbox(address: str | None) -> bool:
+    local = (address or "").lower().partition("@")[0]
+    if not ADDRESS_RE.fullmatch(address or "") or NOT_A_RECIPIENT_RE.search(address or ""):
+        return False
+    return bool(RECRUITMENT_STEM_RE.search(re.sub(r"[.\-_+]", "", local)) or set(re.split(r"[.\-_+\d]+", local)) & RECRUITMENT_TOKENS)
+
+
 def contact_address(obj, depth: int = 0) -> str | None:
     """The one address found under contact-like keys of a source's record (a dict, or a list of them)."""
     found: list[str] = []

@@ -64,6 +64,85 @@ def test_a_sources_contact_field_wins_over_the_text():
     assert fused.apply_email == "rh@acme.example" and fused.apply_email_source == "the contact francetravail gives"
 
 
+# ------------------------------------------------------------------------------------------------ Emploi territorial
+# Shapes as served on 2026-12-01 (employers and addresses made up): an RSS item that summarises the offer and names the
+# employer's contact in <author>, and an offer page without JSON-LD or <h1>.
+ET_ITEM = """<item><guid isPermaLink="false">https://www.emploi-territorial.fr/:O0{n}</guid><title>{title}</title>
+<link>https://www.emploi-territorial.fr/offre/o0{n}-x?mtm_campaign=rss</link>
+<description>&lt;div class="employeur"&gt;&lt;strong&gt;Employeur : &lt;/strong&gt; COMMUNE DE TESTVILLE&lt;/div&gt;{pad}</description>
+<pubDate>Tue, 01 Dec 2026 00:00:00 +0000</pubDate><author>{author}</author>
+<category domain="emploi-territorial:secteurgeo">Testville</category>
+<category domain="emploi-territorial:collectivite">COMMUNE DE TESTVILLE</category></item>"""
+ET_PAGE = """<html><body><main><h2>Géomaticien / Géomaticienne</h2><h3>Synthèse de l'offre</h3>
+<div class="offre-item row"><div class="offre-item-label">Employeur</div><div class="offre-item-value"><a>COMMUNE DE TESTVILLE</a></div></div>
+<div class="offre-item row"><div class="offre-item-label">Lieu de travail</div><div class="offre-item-value">- 1 place de la Mairie, Testville (Nord (59))</div></div>
+<div class="offre-item row"><div class="offre-item-label">Descriptif de l'emploi</div></div><div>{body}</div>
+<div class="offre-item row"><div class="offre-item-label">Contact et modalités de candidature</div></div><div>{contact}</div>
+</main></body></html>"""
+
+
+def emploi_territorial_feed():
+    from geojobbot.config import Settings, load_sources
+    return {f["name"]: f for f in load_sources(Settings().sources_file)["rss_feeds"]}["emploi-territorial"]
+
+
+def test_the_emploi_territorial_feed_gives_the_employer_the_town_and_its_recruitment_mailbox():
+    from geojobbot.scrapers.feeds import RssFeedBackend
+    pad = " Lieu de travail : Testville." * 40  # a summary of 800+ characters: long, yet without the application
+    items = [ET_ITEM.format(n=1, title="Géomaticien (H/F)", author="recrutement@testville.fr (COMMUNE DE TESTVILLE)", pad=pad),
+             ET_ITEM.format(n=2, title="Chargé SIG", author="j.dupont@testville.fr (COMMUNE DE TESTVILLE)", pad=pad),
+             ET_ITEM.format(n=3, title="Topographe", author="contact@emploi-territorial.fr (COMMUNE DE TESTVILLE)", pad=pad)]
+    body = f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>{"".join(items)}</channel></rss>'.encode()
+    first, person, board = RssFeedBackend.parse(body, emploi_territorial_feed())
+    assert first.company == "COMMUNE DE TESTVILLE" and first.location_raw == "Testville, France"
+    assert first.url == "https://www.emploi-territorial.fr/offre/o01-x"  # without the feed's tracking parameter
+    assert first.fallback_email == "recrutement@testville.fr" and first.apply_email is None  # a fallback, not a contact field
+    assert person.fallback_email is None and board.fallback_email is None  # a person, the board's own address
+
+
+@pytest.mark.parametrize("address, mailbox", [
+    ("recrutement@ville.fr", True), ("drh-recrutement@cd59.fr", True), ("drhrecrutement@agglo.fr", True),
+    ("ressources.humaines@ville.fr", True), ("rh@ville.fr", True), ("personnel@mairie-x.fr", True), ("jobs@acme.com", True),
+    ("j.dupont@ville.fr", False), ("direction@ville.fr", False), ("contact@ville.fr", False), ("accueil@ville.fr", False),
+    ("rhone@ville.fr", False), ("noreply-recrutement@ville.fr", False), ("not an address", False),
+])
+def test_a_recruitment_mailbox_is_told_from_a_person_or_a_general_contact(address, mailbox):
+    from geojobbot.utils.contacts import recruitment_mailbox
+    assert recruitment_mailbox(address) is mailbox
+
+
+def test_an_emploi_territorial_offer_page_is_read():
+    text = "Au sein du service SIG, vous administrez la base PostGIS et produisez les cartes sous QGIS. " * 5
+    page = ET_PAGE.format(body=text, contact="Contact 0300000000 Informations complémentaires CV + Lettre de motivation")
+    (job,) = extract_jobs(page, "https://www.emploi-territorial.fr/offre/o01-x").jobs
+    assert (job.title, job.company, job.location_raw) == ("Géomaticien / Géomaticienne", "COMMUNE DE TESTVILLE", "Testville, France")
+    assert job.description.startswith("Synthèse de l'offre") and "PostGIS" in job.description
+    assert not extract_jobs(page, "https://www.emploi-territorial.fr/rechercher?x=1").jobs  # only offer pages
+
+
+def test_the_posting_s_own_address_comes_first_and_the_recruitment_mailbox_only_when_it_gives_none():
+    from geojobbot.core.jobs import process_fused
+    from conftest import make_settings
+    feed = raw(source_name="rss:emploi-territorial", url="https://www.emploi-territorial.fr/offre/o01-x",
+               description="Employeur : COMMUNE DE TESTVILLE. " * 30, fallback_email="recrutement@testville.fr")
+    form_only = raw(source_name="emploi_territorial", url="https://www.emploi-territorial.fr/offre/o01-x",
+                    description="Au sein du service SIG. " * 20 + "Contact 0300000000. CV + Lettre de motivation. Déposer ma candidature.")
+    fused = fuse([feed, form_only], {}, NOW)[0]
+    assert fused.apply_email == "recrutement@testville.fr"
+    assert fused.apply_email_source == "the recruitment address emploi-territorial gives; the posting names none"
+    by_mail = raw(source_name="emploi_territorial", url="https://www.emploi-territorial.fr/offre/o01-x",
+                  description="Au sein du service SIG. " * 20 + "Envoyez votre candidature à sig.recrutement@testville.fr.")
+    fused = fuse([feed, by_mail], {}, NOW)[0]
+    assert (fused.apply_email, fused.apply_email_source) == ("sig.recrutement@testville.fr", "the posting")
+    # stored, then a later run sees only the feed item (the page is not read every run): the posting's address stays
+    state, settings = {"jobs": {}}, make_settings()
+    process_fused([fused], state, settings, NOW)
+    (cid,) = state["jobs"]
+    process_fused([fuse([feed], {}, NOW)[0]], state, settings, NOW)
+    assert state["jobs"][cid]["apply_email"] == "sig.recrutement@testville.fr"
+    assert state["jobs"][cid]["apply_email_source"] == "the posting"
+
+
 # ------------------------------------------------------------------------------------------------ the employer's site
 @pytest.mark.parametrize("rec, domain", [
     ({"url": "https://careers.acmemapping.co.uk/jobs/1"}, "acmemapping.co.uk"),
@@ -227,5 +306,7 @@ def test_an_announced_application_is_cancelled_when_its_address_no_longer_qualif
     text = "If you have any questions about accessibility, please reach out at careers@airport.example."
     assert "not an address the posting gives for applications" in AS._still_right(entry, text)
     assert AS._still_right({**entry, "address_source": "published on airport.example/careers"}, text) is None  # read elsewhere
+    mailbox = {"to": "recrutement@testville.fr", "address_source": "the recruitment address emploi-territorial gives; the posting names none"}
+    assert AS._still_right(mailbox, "Contact 0300000000. CV + Lettre de motivation. Déposer ma candidature.") is None  # not the posting's
     signed = "Envoyez votre CV daté et signé (légalisé), accompagné des copies certifiées conformes des diplômes à cabinet@mail.example."
     assert "signed or certified CV" in AS._still_right({"to": "cabinet@mail.example"}, signed)

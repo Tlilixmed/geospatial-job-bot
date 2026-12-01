@@ -355,6 +355,38 @@ def register_site_adapter(host_pattern: str, func: SiteAdapter) -> None:
     SITE_ADAPTERS.append((re.compile(host_pattern, re.I), func))
 
 
+def emploi_territorial(soup: BeautifulSoup, page_url: str) -> list[RawJob]:
+    """An Emploi territorial offer page (French local government jobs): no JSON-LD and no <h1>; the title is the page's
+    first heading in <main>, the facts are label/value rows ("Employeur", "Lieu de travail"), and the text from "Synthèse
+    de l'offre" on holds the missions, the profile and "Contact et modalités de candidature"."""
+    if "/offre/" not in page_url:
+        return []
+    main = soup.find("main") or soup
+    heading = main.find(["h1", "h2"])
+    title = clean_whitespace(heading.get_text(" ")) if heading else ""
+    facts = {}
+    for row in main.select(".offre-item"):
+        label, value = row.select_one(".offre-item-label"), row.select_one(".offre-item-value")
+        if label and value:
+            facts[clean_whitespace(label.get_text(" ")).lower()] = clean_whitespace(value.get_text(" "))
+    text = html_to_text(str(main))
+    start = text.find("Synthèse de l'offre")
+    text = text[start:] if start >= 0 else text
+    if not title or len(text) < MIN_FULL_DESCRIPTION:
+        return []
+    # "Pertuis de la Marine, Dunkerque (Nord (59))": the town is the last part before the département
+    town = re.sub(r"\s*\(.*$", "", facts.get("lieu de travail", "")).split(",")[-1].strip(" -")
+    native, _ = detect(page_url)
+    return [RawJob(
+        source_type="government", source_name="emploi_territorial", source_url=page_url, title=title,
+        company=facts.get("employeur") or None, url=page_url, apply_url=page_url, description=text,
+        location_raw=f"{town}, France" if town else "France", native_id=native, extraction_method="site_adapter",
+    )]
+
+
+register_site_adapter(r"(?:^|\.)emploi-territorial\.fr$", emploi_territorial)
+
+
 # ---------------------------------------------------------------------------- entry point
 def extract_links(soup: BeautifulSoup, page_url: str, limit: int = 400) -> list[tuple[str, str]]:
     links = []

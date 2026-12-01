@@ -106,6 +106,19 @@ def test_rss_wordpress_content_encoded_preferred_and_excerpts_queue_the_page():
     assert RssFeedBackend.phase == "discovery"  # so the generic extractor reads the queued pages this run
 
 
+def test_a_feed_whose_items_summarise_has_every_kept_posting_page_read():
+    summary = "Employeur : COMMUNE DE TESTVILLE. Lieu de travail : Testville. " * 12  # long, yet without the application
+    rss = ('<rss><channel>'
+           f'<item><title>Géomaticien (H/F)</title><link>https://et.example/offre/o1-x?mtm_campaign=rss</link><description>{summary}</description></item>'
+           f'<item><title>Agent d\'entretien</title><link>https://et.example/offre/o2-y</link><description>{summary}</description></item>'
+           '</channel></rss>')
+    s = FakeSession({"https://et.example/rss": FakeResponse(200, rss, headers={"Content-Type": "text/xml"})})
+    ctx = make_ctx(s)
+    out = RssFeedBackend([{"name": "et", "url": "https://et.example/rss", "full_page": True, "drop_query": True}]).run(ctx)
+    assert [j.title for j in out.jobs] == ["Géomaticien (H/F)"] and out.prefiltered_out == 1  # the title filter first
+    assert [q.url for q in ctx.pages.pop_all()] == ["https://et.example/offre/o1-x"]
+
+
 def test_rss_html_page_for_empty_search_is_not_an_error():
     page = "<!DOCTYPE html><html><head><title>Aucun résultat</title></head><body>rien</body></html>"
     s = FakeSession({"https://t.example/search/x/feed/": FakeResponse(200, page, headers={"Content-Type": "text/html; charset=UTF-8"})})
