@@ -12,9 +12,42 @@ NOT_A_RECIPIENT_RE = re.compile(r"^(?:no-?reply|no\.reply|donotreply|do-not-repl
 CONTACT_KEY_RE = re.compile(r"contact|courriel|e-?mail|mail|appl|postul|candidat", re.I)
 
 
+# Cloudflare's e-mail protection shows "[email protected]" in place of an address and keeps the address in the markup,
+# hex-encoded: data-cfemail="…", or a link to /cdn-cgi/l/email-protection#…  The first byte is a key XOR-ed into the others.
+CF_ENCODED_RE = re.compile(r'data-cfemail="([0-9a-fA-F]{4,})"|/cdn-cgi/l/email-protection#([0-9a-fA-F]{4,})')
+# "rh [at] societe [dot] fr", "jobs(at)firm.com", "rh arobase societe point fr": only the bracketed forms and the French
+# word, never a bare " at " ("apply at careers.firm.com" is not an address)
+_AT = r"\s*(?:[\[({<]\s*(?:at|@|arobase)\s*[\])}>]|\s+arobase\s+)\s*"
+_DOT = r"(?:\.|\s*[\[({<]\s*(?:dot|point)\s*[\])}>]\s*|\s+point\s+)"
+OBFUSCATED_RE = re.compile(rf"\b([\w.+-]+){_AT}((?:[\w-]+{_DOT})+[a-z]{{2,24}})\b", re.I)
+
+
+def cloudflare_address(encoded: str) -> str | None:
+    """The address behind a Cloudflare-protected one, or None when the code is not an address."""
+    try:
+        data = bytes.fromhex(encoded.strip())
+        address = bytes(b ^ data[0] for b in data[1:]).decode("utf-8")
+    except (ValueError, IndexError, UnicodeDecodeError):
+        return None
+    return address if ADDRESS_RE.fullmatch(address) else None
+
+
+def reveal_protected(markup: str) -> str:
+    """Raw HTML with each Cloudflare-protected address written out beside its code, for pages read as markup."""
+    return CF_ENCODED_RE.sub(lambda m: f"{m.group(0)} {cloudflare_address(m.group(1) or m.group(2)) or ''} ", markup or "")
+
+
+def reveal(text: str) -> str:
+    """The text with addresses written out "rh [at] societe [dot] fr" read as rh@societe.fr, in place."""
+    def one(m: re.Match) -> str:
+        domain = re.sub(_DOT, ".", m.group(2), flags=re.I)
+        return f"{m.group(1)}@{domain}"
+    return OBFUSCATED_RE.sub(one, text or "")
+
+
 def addresses(text: str) -> list[str]:
     """The addresses in a text, lower-cased, without a trailing full stop, in order, without repeats or no-replies."""
-    found = [a.rstrip(".").lower() for a in ADDRESS_RE.findall(text or "")]
+    found = [a.rstrip(".").lower() for a in ADDRESS_RE.findall(reveal(text))]
     return [a for a in dict.fromkeys(found) if not NOT_A_RECIPIENT_RE.search(a)]
 
 
@@ -53,7 +86,7 @@ def application_address(text: str) -> str | None:
     just before it ("**POUR POSTULER** Envoyez votre candidature à x@y.fr"), its sentence must not be about questions,
     accessibility, accommodation or personal data, and its mailbox must not be one of those. Two that qualify: the owner
     chooses. None that qualifies: none, however many the posting gives."""
-    text = text or ""
+    text = reveal(text or "")
     found = []
     for match in ADDRESS_RE.finditer(text):
         address = match.group(0).rstrip(".").lower()

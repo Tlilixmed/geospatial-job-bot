@@ -112,6 +112,47 @@ def test_the_careers_page_the_home_page_links_to_is_read():
     assert len(web.asked) <= C.MAX_PAGES
 
 
+def cloudflare(address: str, key: int = 0x5A) -> str:
+    """An address encoded the way Cloudflare's e-mail protection writes it into a page."""
+    return format(key, "02x") + "".join(format(ord(c) ^ key, "02x") for c in address)
+
+
+def test_an_address_cloudflare_protects_on_the_employers_site_is_read():
+    code = cloudflare("recrutement@acme.fr")
+    web = FakeWeb({"https://acme.fr": "Acme", "https://acme.fr/carrieres": (
+        f'Candidature spontanée : <a href="/cdn-cgi/l/email-protection#{code}"><span class="__cf_email__" '
+        f'data-cfemail="{code}">[email&#160;protected]</span></a>')})
+    assert C.find(web, {"company": "Acme", "url": "https://acme.fr/jobs/1"}, deadline=float("inf"))["address"] == "recrutement@acme.fr"
+
+
+# ------------------------------------------------------------------------------------------------ hidden in the posting
+def test_a_posting_keeps_the_addresses_its_html_hides():
+    from geojobbot.utils.contacts import cloudflare_address
+    from geojobbot.utils.text import html_to_text
+    code = cloudflare("rh@bureau.fr")
+    assert cloudflare_address(code) == "rh@bureau.fr"
+    assert cloudflare_address("zz") is None and cloudflare_address(cloudflare("not an address")) is None
+    protected = (f'<p>Envoyez votre candidature à <a href="/cdn-cgi/l/email-protection#{code}"><span class="__cf_email__" '
+                 f'data-cfemail="{code}">[email&#160;protected]</span></a>.</p>')
+    assert html_to_text(protected) == "Envoyez votre candidature à rh@bureau.fr."
+    assert html_to_text(f'<p>Pour postuler, <a href="/cdn-cgi/l/email-protection#{code}">cliquez ici</a>.</p>') == \
+        "Pour postuler, cliquez ici (rh@bureau.fr)."
+    behind = html_to_text('<p>Envoyez votre CV : <a href="mailto:rh@bureau.fr?subject=Candidature%20SIG">Postulez ici</a></p>')
+    assert behind == "Envoyez votre CV : Postulez ici (rh@bureau.fr)" and one_address(behind) == "rh@bureau.fr"
+    assert html_to_text('<p>Écrivez à <a href="mailto:rh@bureau.fr">rh@bureau.fr</a></p>') == "Écrivez à rh@bureau.fr"  # shown already
+
+
+@pytest.mark.parametrize("text, address", [
+    ("Envoyez votre CV à rh [at] societe [dot] fr avant le 5.", "rh@societe.fr"),
+    ("Candidatures : jobs(at)firm.com", "jobs@firm.com"),
+    ("Postulez : rh arobase societe point fr", "rh@societe.fr"),
+    ("Apply at careers.firm.com today", None),  # a bare "at" is a word, not an address
+    ("Pour toute question : info [at] societe [dot] fr", None),  # read, but not an address to apply to
+])
+def test_an_address_written_out_in_words_is_read(text, address):
+    assert one_address(text) == address
+
+
 def test_no_site_is_guessed_from_the_employers_name():
     web = FakeWeb({"https://survey.com": "Survey", "https://survey.com/careers": "jobs@survey.com"})
     assert C.find(web, {"company": "SURVEY", "url": "https://www.linkedin.com/jobs/1"}, float("inf")) ==         {"address": None, "reason": "no employer website known"}

@@ -39,6 +39,7 @@ def html_to_text(value: str | None) -> str:
         soup = BeautifulSoup(text, "html.parser")
         for tag in soup(["script", "style", "noscript", "template"]):
             tag.decompose()
+        _keep_addresses(soup)
         for br in soup.find_all("br"):
             br.replace_with("\n")
         for block in soup.find_all(["p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr"]):
@@ -47,6 +48,29 @@ def html_to_text(value: str | None) -> str:
     except Exception:  # extremely malformed markup: strip tags crudely
         out = re.sub(r"<[^>]+>", " ", text)
     return clean_whitespace(html_lib.unescape(out))
+
+
+def _keep_addresses(soup) -> None:
+    """Addresses the text would lose: a Cloudflare-protected one ("[email protected]" on the page) is written out, and the
+    address behind a mailto: link whose words do not show it ("Postulez ici") follows them: "Postulez ici (rh@x.fr)"."""
+    from urllib.parse import unquote
+
+    from .contacts import ADDRESS_RE, CF_ENCODED_RE, cloudflare_address
+    for node in soup.select("[data-cfemail]"):
+        address = cloudflare_address(node.get("data-cfemail") or "")
+        if address:
+            node.replace_with(address)
+    for link in soup.find_all("a", href=True):
+        href = str(link.get("href") or "")
+        if href.lower().startswith("mailto:"):
+            found = ADDRESS_RE.findall(unquote(href[7:].split("?", 1)[0]))
+        else:
+            encoded = CF_ENCODED_RE.search(href)
+            found = [a for a in [cloudflare_address(encoded.group(2) or "")] if a] if encoded else []
+        shown = link.get_text().lower()
+        missing = [a for a in dict.fromkeys(found) if a.lower() not in shown]
+        if missing:
+            link.append(f" ({', '.join(missing)})")
 
 
 def clean_whitespace(text: str) -> str:

@@ -15,7 +15,7 @@ import re
 import time
 from urllib.parse import urljoin, urlparse
 
-from ..utils.contacts import addresses
+from ..utils.contacts import addresses, reveal_protected
 
 # Hosts that are never the employer's own: job boards, ATSs, public services, social networks
 NOT_EMPLOYER_HOSTS = re.compile(
@@ -99,7 +99,7 @@ def find(client, rec: dict, deadline: float, clock=time.monotonic) -> dict:
                 link = urljoin(base + "/", href)
                 if registrable(urlparse(link).hostname or "") == site and LINK_WORDS.search(href) and link not in seen:
                     queue.insert(0, link)
-        address = recruitment_address(text, site)
+        address = recruitment_address(reveal_protected(text), site)
         if address:
             return {"address": address, "page": url, "how": "employer's site"}
     return {"address": None, "reason": "no recruitment address published on the employer's site"}
