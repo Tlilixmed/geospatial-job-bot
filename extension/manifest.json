@@ -1,0 +1,21 @@
+{
+  "manifest_version": 2,
+  "name": "Geo Job Bot Autofill",
+  "version": "0.1.0",
+  "description": "Fills job application forms from your own CV and letter, in French or English. Fills only when you ask, never submits, and sends nothing anywhere.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "autofill@geospatial-job-bot",
+      "strict_min_version": "109.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" },
+  "permissions": ["storage", "unlimitedStorage", "activeTab", "<all_urls>"],
+  "browser_action": {
+    "default_title": "Fill this application form",
+    "default_popup": "popup/popup.html",
+    "default_icon": "icons/icon.svg"
+  },
+  "options_ui": { "page": "options/options.html", "open_in_tab": true }
+}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GIS Analyst - Acme Mapping</title>
+<meta property="og:site_name" content="Acme Mapping">
+</head>
+<body>
+<h1>GIS Analyst</h1>
+<p>Apply for this position. Submit your application and our team will review it. You will hear from us with the next steps for the role, and we thank you for your interest in the company.</p>
+<form id="application-form" onsubmit="window.submitted = true; return false">
+<div class="field"><label for="first_name">First Name *</label><input id="first_name" name="job_application[first_name]" aria-required="true"></div>
+<div class="field"><label for="last_name">Last Name *</label><input id="last_name" name="job_application[last_name]"></div>
+<div class="field"><label for="email">Email *</label><input id="email" name="job_application[email]"></div>
+<div class="field"><label for="cc">Country code</label><select id="cc"><option></option><option>France (+33)</option><option>United Kingdom (+44)</option></select>
+<label for="phone">Phone</label><input id="phone" type="tel"></div>
+<div class="field"><label>Resume/CV *</label><button type="button">Attach</button><input type="file" id="resume" style="display:none" accept=".pdf"></div>
+<div class="field"><label for="li">LinkedIn Profile</label><input id="li" name="job_application[answers_attributes][0][text_value]"></div>
+<div class="field"><label for="ws">Website</label><input id="ws"></div>
+<div class="field"><label for="ct">Current job title</label><input id="ct" value="Already typed"></div>
+<div class="field"><label for="auth">Are you legally authorized to work in Canada? *</label><select id="auth" required><option></option><option>Yes</option><option>No</option></select></div>
+<div class="field" id="react"><label for="react_city">City</label></div>
+<div class="field select"><label id="country-label" for="country">Country *</label><div class="select__control"><div class="select__single-value" id="country-shown"></div>
+<input id="country" role="combobox" aria-autocomplete="list" aria-controls="country-list" aria-labelledby="country-label" aria-label="Country"></div>
+<input name="country" aria-hidden="true" tabindex="-1" required style="opacity:0;width:1px;height:1px;position:absolute">
+<div id="country-list" role="listbox"></div></div>
+<div class="field"><label for="pref">Preferred First Name</label><input id="pref"></div>
+<div class="field"><label for="edu-start">Start date year</label><input id="edu-start" type="number"></div>
+<shadow-field></shadow-field>
+<iframe id="letter" src="about:blank" width="500" height="160"></iframe>
+<button type="submit">Submit application</button>
+</form>
+<script>
+// A controlled input the way React keeps one: it wraps the element's own "value" and takes a change only when the
+// value differs from the one it last saw. A filler that assigns el.value on the page's object changes nothing here.
+(function () {
+  const input = document.createElement("input");
+  input.id = "react_city";
+  const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  let tracked = "";
+  Object.defineProperty(input, "value", { get() { return native.get.call(this); }, set(v) { tracked = String(v); native.set.call(this, v); } });
+  input.addEventListener("input", () => { const now = native.get.call(input); if (now !== tracked) { tracked = now; window.reactState = now; } });
+  document.getElementById("react").append(input);
+})();
+// A list that opens as one types, the way react-select does: options come a moment later, and only a click on one
+// counts (the typed words alone choose nothing).
+(function () {
+  const input = document.getElementById("country"), list = document.getElementById("country-list");
+  input.addEventListener("input", () => {
+    setTimeout(() => {
+      list.textContent = "";
+      for (const name of ["France", "Tunisia", "United Arab Emirates", "United Kingdom", "United States"]) {
+        if (!input.value || !name.toLowerCase().includes(input.value.toLowerCase())) continue;
+        const option = document.createElement("div");
+        option.setAttribute("role", "option");
+        option.textContent = name;
+        option.addEventListener("click", () => { window.countryChosen = name; document.getElementById("country-shown").textContent = name; input.value = ""; list.textContent = ""; });
+        list.append(option);
+      }
+    }, 120);
+  });
+})();
+// A field inside a closed shadow tree, as web-component forms have them (SmartRecruiters).
+customElements.define("shadow-field", class extends HTMLElement {
+  constructor() {
+    super();
+    const shadow = this.attachShadow({ mode: "closed" });
+    shadow.innerHTML = '<label for="confirm-email-input">Confirm your email</label><input id="confirm-email-input" type="email">';
+    window.shadowInput = shadow.querySelector("input");
+  }
+});
+// The letter box lives in a frame of another origin (an embedded application form).
+document.getElementById("letter").src = `http://localhost:${location.port}/frame.html`;
+</script>
+</body>
+</html>

@@ -28,6 +28,8 @@ jobs:
       - run: python -m pytest -q
       - name: Cloudflare Worker tests
         run: node --test tests/worker/worker.test.mjs
+      - name: Browser extension tests (rules, values, the position named as the bot names it)
+        run: node --test extension/tests/*.test.mjs
 
   live:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.live }}

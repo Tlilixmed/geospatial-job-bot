@@ -9,6 +9,7 @@
   python -m geojobbot apply --title T --company C --description-file F   CV and letter for one job (or --code CODE)
   python -m geojobbot send FOLDER --to ADDRESS [--test] [--dry-run]   e-mail a prepared application in its language
   python -m geojobbot send-due [--check]   the send run: due automatic applications and /sendto requests
+  python -m geojobbot autofill export       the profile the browser extension (extension/) fills application forms from
   python -m geojobbot inspect [--job Q] [--sources] [--boards STATUS] [--run latest [--grep Q]]
   python -m geojobbot selftest-r2         live R2 round-trip under selftest/ (never touches state)
   python -m geojobbot selftest-telegram   send one test message
@@ -200,6 +201,21 @@ def applications_dir(args) -> "Path":
     from pathlib import Path
     return Path(getattr(args, "dir", None) or os.environ.get("APPLICATIONS_DIR")
                 or Path(__file__).resolve().parents[2] / "applications")
+
+
+def cmd_autofill(settings, args) -> int:
+    """`autofill export`: the profile the browser extension fills forms from, written beside the masters."""
+    from .documents import autofill, engine
+    root = applications_dir(args)
+    try:
+        path, profile = autofill.export(root, utcnow())
+    except (autofill.ProfileError, engine.MasterError, OSError, ValueError) as exc:
+        print(exc)
+        return 1
+    print(f"profile written: {path}")
+    print(autofill.summary(profile, root))
+    print('Import it in the extension: its options page, "Import profile". It holds personal data: keep it out of any repository.')
+    return 0
 
 
 def cmd_documents(settings, args) -> int:
@@ -512,6 +528,9 @@ def main(argv=None) -> int:
     for name in ("cv-en-html", "cv-fr-html", "css", "cv-en-pdf", "cv-fr-pdf", "letter-fr-html", "letter-fr-pdf",
                  "letter-en-html", "letter-en-pdf", "email-fr", "email-en"):
         p.add_argument(f"--{name}")
+    p = sub.add_parser("autofill")
+    p.add_argument("action", choices=["export"])
+    p.add_argument("--dir", help="applications folder (default: APPLICATIONS_DIR, or ../applications beside the repository)")
     p = sub.add_parser("apply")
     p.add_argument("--title")
     p.add_argument("--company")
@@ -551,7 +570,7 @@ def main(argv=None) -> int:
         return 1
     _setup_logging(settings)
     handlers = {"run": cmd_run, None: cmd_run, "validate-sources": cmd_validate, "diagnose": cmd_diagnose,
-                "score": cmd_score, "evaluate": cmd_evaluate, "documents": cmd_documents, "apply": cmd_apply, "send": cmd_send, "send-due": cmd_send_due, "inspect": cmd_inspect, "selftest-r2": cmd_selftest_r2,
+                "score": cmd_score, "evaluate": cmd_evaluate, "documents": cmd_documents, "autofill": cmd_autofill, "apply": cmd_apply, "send": cmd_send, "send-due": cmd_send_due, "inspect": cmd_inspect, "selftest-r2": cmd_selftest_r2,
                 "selftest-telegram": cmd_selftest_telegram, "set-commands": cmd_set_commands, "commands": cmd_commands}
     return handlers[args.command](settings, args)
 

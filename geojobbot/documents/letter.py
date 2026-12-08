@@ -165,12 +165,17 @@ def language_of(template: str) -> str:
     return m.group(1) if m else "fr"
 
 
+# English "an": before a vowel sound. "a University", "a User", "a Utilities", "a UAV" and "a European" start with a
+# "you" sound; "an Urban Planner", "an Unmanned..." do not.
+EN_AN_RE = re.compile(r"[AaIiOoÀ-Åà-å]|[EeÈ-Ëè-ë](?![Uu])|[Uu](?![A-Z]|ni|s[aeu]|ti|te|b|k|r[aeio])")
+
+
 def with_article(position: str, lang: str = "fr") -> str:
     """French: "d'Ingénieur SIG", "de Technicien SIG" (elision before a vowel or a mute h). English: "a GIS Engineer",
-    "an Analyst"."""
+    "an Analyst", "an Urban Planner", "a University Lecturer"."""
     position = position.strip()
     if lang == "en":
-        return ("an " if fold(position[:1]) in "aeio" and position[:1] else "a ") + position
+        return ("an " if EN_AN_RE.match(position) else "a ") + position
     return ("d'" if fold(position[:1]) in "aeiouyh" and position[:1] else "de ") + position
 
 

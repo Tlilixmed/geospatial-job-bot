@@ -1,0 +1,260 @@
+{
+ "comment": "The position as the owner names it: the same cases for geojobbot/documents/letter.py (tests/unit/test_autofill.py) and extension/src/position.js (tests/position.test.mjs).",
+ "clean_position": [
+  [
+   "Ingénieur SIG (H/F)",
+   "Ingénieur SIG"
+  ],
+  [
+   "GIS-Spezialist (m/w/d) Netzdokumentation",
+   "GIS-Spezialist Netzdokumentation"
+  ],
+  [
+   "Technicien SIG - F/H",
+   "Technicien SIG"
+  ],
+  [
+   "Chef de projet SIG H/F - CDI",
+   "Chef de projet SIG"
+  ],
+  [
+   "GIS Analyst (Ref 1234)",
+   "GIS Analyst"
+  ],
+  [
+   "Contract Manager",
+   "Contract Manager"
+  ],
+  [
+   "Chef H/Fils",
+   "Chef H/Fils"
+  ],
+  [
+   "Exploration GIS Analyst (m/f/d)",
+   "Exploration GIS Analyst"
+  ],
+  [
+   "Geomatiker (w/m/d)",
+   "Geomatiker"
+  ],
+  [
+   "Coordonnateur(-rice) - Géomatique marine",
+   "Coordonnateur - Géomatique marine"
+  ],
+  [
+   "Expert(e) SIG / Data (H/F)",
+   "Expert SIG / Data"
+  ],
+  [
+   "DESSINATEUR·RICE SIG",
+   "DESSINATEUR SIG"
+  ],
+  [
+   "Technicien(ne) SIG",
+   "Technicien SIG"
+  ],
+  [
+   "Chargé(e) d'études SIG",
+   "Chargé d'études SIG"
+  ],
+  [
+   "Expert (e) SIG",
+   "Expert SIG"
+  ],
+  [
+   "Développeur(euse) SIG",
+   "Développeur SIG"
+  ],
+  [
+   "Conseiller(ère) cartographie",
+   "Conseiller cartographie"
+  ],
+  [
+   "Expert(e)s SIG",
+   "Experts SIG"
+  ],
+  [
+   "Chargé.e.s de mission",
+   "Chargés de mission"
+  ],
+  [
+   "Ingénieur.e géomaticien.ne",
+   "Ingénieur géomaticien"
+  ],
+  [
+   "Dessinateur/trice projeteur/euse",
+   "Dessinateur projeteur"
+  ],
+  [
+   "Technicien-ne topographe",
+   "Technicien topographe"
+  ],
+  [
+   "Géomaticien / Géomaticienne",
+   "Géomaticien"
+  ],
+  [
+   "Technicienne ou Technicien SIG",
+   "Technicien SIG"
+  ],
+  [
+   "Dessinateur / Dessinatrice",
+   "Dessinateur"
+  ],
+  [
+   "Technicienne SIG confirmée",
+   "Technicien SIG confirmé"
+  ],
+  [
+   "Cheffe de projet SIG",
+   "Chef de projet SIG"
+  ],
+  [
+   "Arpenteure-géomètre",
+   "Arpenteur-géomètre"
+  ],
+  [
+   "GIS-Spezialist/in",
+   "GIS-Spezialist"
+  ],
+  [
+   "Geomatiker:in (m/w/d)",
+   "Geomatiker"
+  ],
+  [
+   "GIS Analyst / Analyste SIG",
+   "GIS Analyst / Analyste SIG"
+  ],
+  [
+   "GIS Architect / Architecte SIG",
+   "GIS Architect / Architecte SIG"
+  ],
+  [
+   "Geomatics Specialist / Spécialiste en géomatique",
+   "Geomatics Specialist / Spécialiste en géomatique"
+  ],
+  [
+   "Opérateur de foreuse",
+   "Opérateur de foreuse"
+  ],
+  [
+   "Administrateur base de données",
+   "Administrateur base de données"
+  ],
+  [
+   "Photogrammétrie aérienne",
+   "Photogrammétrie aérienne"
+  ],
+  [
+   "Technicien SIG 35 heures",
+   "Technicien SIG 35 heures"
+  ],
+  [
+   "Check-in Agent",
+   "Check-in Agent"
+  ],
+  [
+   "Géomètre-Topographe",
+   "Géomètre-Topographe"
+  ],
+  [
+   "Data/IT Analyst",
+   "Data/IT Analyst"
+  ],
+  [
+   "Analyste SIG (e-commerce)",
+   "Analyste SIG (e-commerce)"
+  ],
+  [
+   "Responsable SIG",
+   "Responsable SIG"
+  ]
+ ],
+ "with_article": [
+  [
+   "Ingénieur SIG",
+   "fr",
+   "d'Ingénieur SIG"
+  ],
+  [
+   "Technicien SIG",
+   "fr",
+   "de Technicien SIG"
+  ],
+  [
+   "Hydrographe",
+   "fr",
+   "d'Hydrographe"
+  ],
+  [
+   "Expert SIG",
+   "fr",
+   "d'Expert SIG"
+  ],
+  [
+   "Géomaticien",
+   "fr",
+   "de Géomaticien"
+  ],
+  [
+   "Urbaniste",
+   "fr",
+   "d'Urbaniste"
+  ],
+  [
+   "GIS Engineer",
+   "en",
+   "a GIS Engineer"
+  ],
+  [
+   "Analyst",
+   "en",
+   "an Analyst"
+  ],
+  [
+   "Exploration GIS Analyst",
+   "en",
+   "an Exploration GIS Analyst"
+  ],
+  [
+   "Urban Planner",
+   "en",
+   "an Urban Planner"
+  ],
+  [
+   "University Lecturer",
+   "en",
+   "a University Lecturer"
+  ],
+  [
+   "UAV Pilot",
+   "en",
+   "a UAV Pilot"
+  ],
+  [
+   "Utilities Mapping Technician",
+   "en",
+   "a Utilities Mapping Technician"
+  ],
+  [
+   "European Projects Officer",
+   "en",
+   "a European Projects Officer"
+  ],
+  [
+   "Engineer",
+   "en",
+   "an Engineer"
+  ],
+  [
+   "Hydrographer",
+   "en",
+   "a Hydrographer"
+  ],
+  [
+   "Unmanned Systems Operator",
+   "en",
+   "an Unmanned Systems Operator"
+  ]
+ ]
+}

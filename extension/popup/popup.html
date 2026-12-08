@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fill this form</title>
+<style>
+:root { --ink: #1c2530; --soft: #5b6672; --line: #d9dee4; --bg: #fff; --blue: #1f4e79; --green: #2e7d32; --orange: #b45309; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e8ecf0; --soft: #a3adb8; --line: #3a424c; --bg: #23272e; --blue: #7fb2e5; --green: #7ed957; --orange: #f0a040; } }
+* { box-sizing: border-box; }
+body { margin: 0; width: 400px; max-height: 580px; font: 13px/1.4 system-ui, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+header { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+h1 { margin: 0 0 8px; font-size: 14px; color: var(--blue); }
+.row { display: flex; gap: 6px; align-items: center; margin-top: 5px; }
+.row label { width: 62px; color: var(--soft); flex: none; }
+.row input[type=text] { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); font: inherit; }
+.lang button { padding: 3px 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 4px; cursor: pointer; font: inherit; }
+.lang button[aria-pressed=true] { background: var(--blue); color: var(--bg); border-color: var(--blue); }
+main { padding: 4px 12px 8px; overflow-y: auto; max-height: 360px; }
+.item { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); align-items: flex-start; }
+.item input { margin-top: 3px; flex: none; }
+.item .what { min-width: 0; flex: 1; }
+.item .name { font-weight: 600; }
+.item .label { color: var(--soft); font-weight: 400; }
+.item .value { overflow-wrap: anywhere; }
+.item .note { color: var(--orange); }
+.item .has { color: var(--soft); font-style: italic; }
+.item.off .name { color: var(--soft); }
+.left { margin: 8px 0 0; color: var(--orange); }
+.empty { padding: 14px 0; color: var(--soft); }
+footer { padding: 8px 12px 10px; border-top: 1px solid var(--line); display: flex; gap: 10px; align-items: center; }
+footer button { padding: 6px 16px; border: 0; border-radius: 4px; background: var(--blue); color: var(--bg); font: inherit; font-weight: 600; cursor: pointer; }
+footer button:disabled { opacity: .45; cursor: default; }
+#status { flex: 1; color: var(--soft); }
+#status.done { color: var(--green); }
+a { color: var(--blue); }
+</style>
+</head>
+<body>
+<header>
+<h1>Fill this application form</h1>
+<div class="row lang"><label>Language</label><button id="lang-fr" type="button" aria-pressed="false">Français</button><button id="lang-en" type="button" aria-pressed="false">English</button></div>
+<div class="row"><label for="position">Position</label><input id="position" type="text" placeholder="as your letter will name it"></div>
+<div class="row"><label for="company">Employer</label><input id="company" type="text"></div>
+</header>
+<main id="list"><p class="empty">Reading the page…</p></main>
+<footer><span id="status"></span><button id="fill" type="button" disabled>Fill</button></footer>
+<script src="popup.js"></script>
+</body>
+</html>
